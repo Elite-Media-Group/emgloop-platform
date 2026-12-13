@@ -1,0 +1,95 @@
+{
+  "version": 1,
+  "properties": [
+    {
+      "repository": "consumersupporthelp",
+      "domain": "consumersupporthelp.com",
+      "tag": "G-M3FTEYNNQ0",
+      "verification": "unverified"
+    },
+    {
+      "repository": "petsinmycity",
+      "domain": "petsinmycity.com",
+      "tag": "G-YVNBXJBZZ3",
+      "verification": "unverified"
+    },
+    {
+      "repository": "careinmycity2",
+      "domain": "careinmycity.com",
+      "tag": "G-X5VT8NLY3Y",
+      "verification": "unverified"
+    },
+    {
+      "repository": "servicesinmycity",
+      "domain": "servicesinmycity.com",
+      "tag": "G-YR9GML8439",
+      "verification": "unverified"
+    },
+    {
+      "repository": "foodinmycity",
+      "domain": "foodinmycity.com",
+      "tag": "G-TC8GHW3X6S",
+      "verification": "unverified"
+    },
+    {
+      "repository": "MarriageInMyCity",
+      "domain": "marriageinmycity.com",
+      "tag": "G-ZTG56RYGFR",
+      "verification": "unverified"
+    },
+    {
+      "repository": "schoolsinmycity1",
+      "domain": "schoolsinmycity.com",
+      "tag": "GTM-KGQJJ7XG",
+      "verification": "unverified"
+    },
+    {
+      "repository": "familiesinmycity",
+      "domain": "familiesinmycity.com",
+      "tag": "GTM-KZCL8JXL",
+      "verification": "unverified"
+    },
+    {
+      "repository": "gamedayinmycity",
+      "domain": "gamedayinmycity.com",
+      "tag": "GTM-M5V2CZ6B",
+      "verification": "unverified"
+    },
+    {
+      "repository": "artistsinmycity",
+      "domain": "artistsinmycity.com",
+      "tag": null,
+      "verification": "unverified"
+    },
+    {
+      "repository": "CarsInMyCity",
+      "domain": "carsinmycity.com",
+      "tag": null,
+      "verification": "unverified"
+    },
+    {
+      "repository": "EMGtalentgroup",
+      "domain": "emgtalentgroup.com",
+      "tag": null,
+      "verification": "unverified"
+    },
+    {
+      "repository": "elitemediagroupwebsite",
+      "domain": "elitemediagroup.io",
+      "tag": null,
+      "verification": "unverified"
+    },
+    {
+      "repository": null,
+      "domain": "freeorbuy.com",
+      "tag": null,
+      "verification": "unverified"
+    },
+    {
+      "repository": null,
+      "domain": "merchinmycity.com",
+      "tag": null,
+      "verification": "unverified"
+    }
+  ]
+}
