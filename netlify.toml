@@ -4,7 +4,8 @@
 # repo root so npm workspaces install correctly, then builds only the web app
 # via Turborepo. Netlify automatically detects Next.js and applies its current OpenNext adapter.
 #
-# The build also stamps a nonsecret deploy-context fence for creator payments.
+# The build also stamps nonsecret deploy facts (scripts/creator-payout-context.mjs): the creator-payment
+# and trend fences, and the GA4 callback origin. Production always resolves https://app.emgloop.com.
 
 [build]
   # Install at the workspace root, then build just the web app and its deps.

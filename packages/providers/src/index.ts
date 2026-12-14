@@ -291,6 +291,31 @@ export type {
   GoogleClientCredentials,
   GoogleRevokeResult,
 } from './google-workspace/oauth';
+// Google Analytics 4 (Owned Media, 2026-12-14): read-only property discovery and aggregate reports.
+export {
+  GOOGLE_ANALYTICS_ENDPOINTS,
+  GOOGLE_ANALYTICS_MAX_PROPERTY_PAGES,
+  GOOGLE_ANALYTICS_PROPERTY_PAGE_SIZE,
+  GOOGLE_ANALYTICS_SUMMARY_METRICS,
+  googleAnalyticsAuthorizationUrl,
+  googleAnalyticsErrorClass,
+  listGoogleAnalyticsProperties,
+  parseGoogleAnalyticsPropertyPage,
+  parseGoogleAnalyticsSummary,
+  readGoogleTokenInfo,
+  runGoogleAnalyticsSummary,
+} from './google-analytics/ga4';
+export type {
+  GoogleAnalyticsCallOptions,
+  GoogleAnalyticsFailure,
+  GoogleAnalyticsProperty,
+  GoogleAnalyticsPropertyListResult,
+  GoogleAnalyticsPropertyPage,
+  GoogleAnalyticsSummary,
+  GoogleAnalyticsSummaryMetric,
+  GoogleAnalyticsSummaryResult,
+  GoogleTokenInfo,
+} from './google-analytics/ga4';
 // The Calendar sensor (DL-2): bounded reads of the primary calendar, normalized into the
 // provider-neutral facts in @emgloop/shared. Observes and emits; decides nothing.
 export {

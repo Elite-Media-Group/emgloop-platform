@@ -370,7 +370,8 @@ export class GoogleWorkspaceService {
    *   DISCONNECTED              Google confirmed, or there was no credential left to revoke.
    *   DISCONNECTED_UNCONFIRMED  Loop's copy is gone, but Google did not confirm: the call
    *                             failed, the credential could not be opened, or another live
-   *                             connection shares this Google account and was protected.
+   *                             connection shares this Google account and was protected
+   *                             (including the organization's GA4 credential on the same client).
    */
   async finishRevocation(revocation: GoogleRevocation, actor: GoogleActor): Promise<'DISCONNECTED' | 'DISCONNECTED_UNCONFIRMED'> {
     const { organizationId, connectionId } = revocation;
@@ -382,6 +383,8 @@ export class GoogleWorkspaceService {
     const configured = this.deps.configured;
     if (!configured) return unconfirmed('REVOKE_UNCONFIRMED');
     if (await this.connections.liveGrantElsewhere(revocation.googleSubject, connectionId)) return unconfirmed('REVOKE_SKIPPED_SHARED_GRANT');
+    // The organization's read-only GA4 connection shares this OAuth client. Revoking would end its grant too.
+    if (await this.connections.analyticsGrantHeld(organizationId, revocation.userId, revocation.googleSubject)) return unconfirmed('REVOKE_SKIPPED_SHARED_GRANT');
     let token: string;
     try {
       token = configured.sealer.open(

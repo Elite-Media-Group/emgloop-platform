@@ -8,10 +8,14 @@
 // Google from inside a Loop session they already have, as a separate, declinable act.
 //
 // READ-ONLY, AND NO WIDER THAN THIS FILE. The known capability scopes below are the only
-// Google data scopes Loop ever requests. A token response that reports anything else is
-// refused whole (`parseGoogleGrantedScopes`), so a broader grant can never be stored.
+// Google data scopes the Workspace connection requests. A token response that reports anything
+// else is refused whole (`parseGoogleGrantedScopes`), so a broader grant can never be stored --
+// except Loop's own GA4 `analytics.readonly`, which incremental authorization may report back on
+// the shared OAuth client: it is dropped, never stored here and never used by this connection.
 // No body, no content, no send, no write -- widening any of that is a reviewed change to
 // this file and to the architecture record, never a configuration value.
+
+import { GOOGLE_ANALYTICS_SCOPE } from './google-analytics';
 
 /** What a person can connect, in the order onboarding asks for them. */
 export const GOOGLE_WORKSPACE_CAPABILITIES = ['gmail', 'calendar', 'drive', 'booking', 'meet'] as const;
@@ -178,6 +182,13 @@ export function googleCapabilitiesOf(scopes: Iterable<string>): GoogleWorkspaceC
   return GOOGLE_WORKSPACE_CAPABILITIES.filter((c) => GOOGLE_WORKSPACE_CAPABILITY_SCOPES[c].every((scope) => held.has(scope)));
 }
 
+/**
+ * Scopes granted to Loop's OTHER Google connections on the same OAuth client, which Google may report
+ * on a Workspace token after incremental authorization. Ignored by the Workspace connection: not stored,
+ * not a capability, not used. Only the GA4 connection, with its own credential, reads Analytics.
+ */
+export const GOOGLE_WORKSPACE_FOREIGN_LOOP_SCOPES: readonly string[] = Object.freeze([GOOGLE_ANALYTICS_SCOPE]);
+
 export type GoogleGrantedScopes =
   | { readonly ok: true; readonly capabilityScopes: readonly string[]; readonly capabilities: readonly GoogleWorkspaceCapability[] }
   | { readonly ok: false; readonly reason: 'MISSING' | 'UNEXPECTED_SCOPE' };
@@ -186,8 +197,8 @@ export type GoogleGrantedScopes =
  * What Google actually granted, read from a token response's space-delimited `scope`.
  *
  * Loop reads the GRANTED set, never what it asked for: a person may decline any
- * capability on Google's consent screen. Anything outside the identity scopes and the
- * known capability scopes refuses the whole grant, so a wider token is never stored.
+ * capability on Google's consent screen. Anything outside the identity scopes, the known
+ * capability scopes and Loop's own GA4 scope (ignored) refuses the whole grant.
  */
 export function parseGoogleGrantedScopes(scope: unknown): GoogleGrantedScopes {
   if (typeof scope !== 'string' || scope.trim() === '') return { ok: false, reason: 'MISSING' };
@@ -195,6 +206,10 @@ export function parseGoogleGrantedScopes(scope: unknown): GoogleGrantedScopes {
   const capabilityScopes: string[] = [];
   for (const entry of granted) {
     if (CAPABILITY_BY_SCOPE.has(entry) || GOOGLE_WORKSPACE_LEGACY_SCOPES.includes(entry)) capabilityScopes.push(entry);
+    // A scope Loop granted to ANOTHER of its connections on the same OAuth client (GA4). Incremental
+    // authorization (`include_granted_scopes`) reports it back here; it is dropped -- never stored on the
+    // Workspace connection, never a capability, never used -- rather than refusing the person's consent.
+    else if (GOOGLE_WORKSPACE_FOREIGN_LOOP_SCOPES.includes(entry)) continue;
     else if (!GOOGLE_IDENTITY_GRANTS.has(entry)) return { ok: false, reason: 'UNEXPECTED_SCOPE' };
   }
   // The scopes are stored as granted -- including a partial grant, which is a real thing a

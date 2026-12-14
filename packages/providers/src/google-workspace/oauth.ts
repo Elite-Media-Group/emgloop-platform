@@ -166,18 +166,18 @@ export interface GoogleClientCredentials {
 
 /** Exchange an authorization code at the token endpoint. The redirect URI must be the exact one requested. */
 export function exchangeGoogleAuthorizationCode(
-  options: CallOptions & { readonly client: GoogleClientCredentials; readonly redirectUri: string; readonly code: string },
+  options: CallOptions & { readonly client: GoogleClientCredentials; readonly redirectUri: string; readonly code: string; readonly codeVerifier?: string },
 ): Promise<GoogleTokenResult> {
-  return tokenCall(
-    options,
-    new URLSearchParams({
-      code: options.code,
-      client_id: options.client.clientId,
-      client_secret: options.client.clientSecret,
-      redirect_uri: options.redirectUri,
-      grant_type: 'authorization_code',
-    }),
-  );
+  const body = new URLSearchParams({
+    code: options.code,
+    client_id: options.client.clientId,
+    client_secret: options.client.clientSecret,
+    redirect_uri: options.redirectUri,
+    grant_type: 'authorization_code',
+  });
+  // PKCE (RFC 7636): sent only by a flow that sent a code_challenge (the GA4 connection).
+  if (options.codeVerifier) body.set('code_verifier', options.codeVerifier);
+  return tokenCall(options, body);
 }
 
 /** A fresh access token from a stored refresh token. `INVALID_GRANT` means the grant is gone. */

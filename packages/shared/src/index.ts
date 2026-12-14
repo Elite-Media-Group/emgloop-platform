@@ -560,6 +560,8 @@ export * from './your-day';
 // shared because the Next.js server and the scheduled Calendar cycle must agree exactly on what
 // "configured" means -- a laxer second reader is how a wrong token key reaches the sealer.
 export * from './google-environment';
+// The organization's read-only GA4 connection (Owned Media, 2026-12-14).
+export * from './google-analytics';
 // The two rules every provider connection's configuration shares: a 32-byte sealing key read
 // from text, and the redirect URI as canonical origin plus one static callback path.
 export * from './sealing-key';

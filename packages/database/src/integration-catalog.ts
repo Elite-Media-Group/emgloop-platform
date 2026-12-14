@@ -137,29 +137,29 @@ export const INTEGRATION_CATALOG: ProviderSpec[] = [
   },
   // ---- Website evidence from external systems  -  planned (2026-09-30) -----
   // DECLARED, NOT CONNECTED: the source registry names these four, a web property records which external
-  // property belongs to it, and no adapter, credential or scheduler exists for any of them. Google is to be read
-  // keylessly (AWS -> Google Cloud Workload Identity Federation -> a service account granted read access), so the
+  // property belongs to it. GA4 alone has an adapter: an organization OAuth credential read live from Owned Media
+  // (no scheduler). Search Console is still planned to be read keylessly (Workload Identity Federation), so the
   // Google entries list no secret; Bing and Clarity credentials are organization-owned, sealed per organization
   // in provider_connections, never an environment variable.
   {
     id: 'ga4',
     displayName: 'Google Analytics 4',
     category: 'analytics',
-    blurb: 'Aggregate site analytics  -  sessions, users, engagement and key events per day.',
-    readiness: 'planned',
+    blurb: 'Aggregate site analytics  -  sessions, users and page views per property, read live.',
+    readiness: 'partial',
     direction: 'inbound',
-    delivery: ['polling'],
-    authentication: 'none',
+    delivery: ['oauth_pull'],
+    authentication: 'oauth2',
     recommendedEvents: [],
     secrets: [],
     pollingSupported: false,
     idempotency: true,
     retrySupported: true,
     setupSteps: [
-      { title: 'Register the property', detail: 'Bind the site to its organization and record its GA4 property id (Register Web Property).', generates: 'property_id' },
-      { title: 'Grant read access', detail: "Add Loop's Google service account to the GA4 property as a Viewer (analytics.readonly)." },
+      { title: 'Connect', detail: 'An Owner or Admin connects once in Owned Media with Google consent for analytics.readonly only (organization-owned, sealed credential).' },
+      { title: 'Choose a property', detail: 'Properties are listed live from the configured Analytics account; reports are read on demand and not stored.' },
     ],
-    notes: 'Not connected. Analytics Data API, service account via Workload Identity Federation; no connector is built.',
+    notes: 'Organization OAuth (Owned Media, 2026-12-14): properties of one configured account and live sessions/users/page views. No scheduled ingestion into source_metric_windows yet.',
   },
   {
     id: 'google_search_console',
