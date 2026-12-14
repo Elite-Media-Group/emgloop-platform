@@ -181,7 +181,7 @@ describe('Grouping', () => {
     for (const href of ['/app/chats', '/app/calendar']) assert.ok(existsSync(join(APP, href, 'page.tsx')), href);
     // Operations: live execution and health (C-03) and creator administration (C-02).
     assert.deepEqual(LOOP_NAV.nav[4]!.items.map((i) => [i.label, i.href]), [
-      ['Live Operations', '/crm/live/activity'], ['Live Calls', '/crm/live/calls'], ['Websites', '/crm/live/websites'],
+      ['Live Operations', '/crm/live/activity'], ['Live Calls', '/crm/live/calls'], ['Websites', '/crm/live/websites'], ['Owned Media', '/app/admin/owned-media'],
       ['Creators', '/app/admin/creator-hub'],
       ['Trend Intelligence', '/app/admin/trends'],
       ['Trend Intelligence', '/app/employee/trends'],

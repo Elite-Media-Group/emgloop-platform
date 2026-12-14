@@ -804,6 +804,34 @@ export { WorkDraftRepository, type DraftContent, type SendAttempt } from './repo
 export { WorkBriefRepository, type BriefComposition } from './repositories/work-state';
 export { createGoogleOAuthPort, googleFetch } from './services/google/google-oauth-port';
 export type { GoogleClientConfig, GoogleFetch } from './services/google/google-oauth-port';
+// The organization's read-only GA4 connection (Owned Media, 2026-12-14).
+export {
+  GoogleAnalyticsService,
+  googleAnalyticsDateInZone,
+  googleAnalyticsPkceChallenge,
+  googleAnalyticsPkceVerifier,
+} from './services/google/google-analytics.service';
+export type {
+  GoogleAnalyticsPort,
+  GoogleAnalyticsPrincipal,
+  GoogleAnalyticsPropertiesResult,
+  GoogleAnalyticsReadFailure,
+  GoogleAnalyticsReport,
+  GoogleAnalyticsReportResult,
+  GoogleAnalyticsServiceDeps,
+  GoogleAnalyticsSessionPrincipal,
+  GoogleAnalyticsStatus,
+} from './services/google/google-analytics.service';
+export { createGoogleAnalyticsPort } from './services/google/google-analytics-port';
+export {
+  GOOGLE_ANALYTICS_AUDIT_ACTIONS,
+  GOOGLE_ANALYTICS_MAX_OPEN_STATES,
+  GOOGLE_ANALYTICS_STATE_CAPABILITY,
+  GOOGLE_ANALYTICS_STATE_LIFETIME_MS,
+  GOOGLE_ANALYTICS_STATE_RETURN_TO,
+  GoogleAnalyticsRepository,
+  googleAnalyticsGrantHeld,
+} from './repositories/google-analytics.repository';
 
 // The Gmail sync as a runtime assembles it (GM-1): one assembly for the visit refresh, the
 // manual refresh and the scheduled cycle, plus the two on-demand reads that are never stored.

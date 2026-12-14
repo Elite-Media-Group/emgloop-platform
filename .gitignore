@@ -45,3 +45,6 @@ coverage/
 # source doc (e.g. a Markdown original) in the same folder stays trackable.
 docs/engineering-audit/*.html
 docs/engineering-audit/*.pdf
+
+# Netlify local build output and agent run state (generated; never commit)
+.netlify/

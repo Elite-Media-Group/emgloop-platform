@@ -38,6 +38,8 @@ import { AuditRepository } from './audit.repository';
 import { membershipAuthority } from './membership.repository';
 import { isSerializationFailure } from './transaction-conflict';
 import { absentUntilMigrated } from '../creator/until-migrated';
+import { googleAnalyticsGrantHeld } from './google-analytics.repository';
+import { createHash } from 'crypto';
 
 type Tx = Prisma.TransactionClient;
 
@@ -614,6 +616,16 @@ export class GoogleConnectionRepository {
    * is a boolean about the Google account the caller already holds; no row, id or
    * organization is returned.
    */
+  /**
+   * The organization's GA4 connection uses the SAME OAuth client. A Google revoke for this Workspace
+   * connection would end the GA4 grant too when the same Google account holds it, so the caller asks
+   * first. Yes/no only (see googleAnalyticsGrantHeld).
+   */
+  async analyticsGrantHeld(organizationId: string, userId: string, googleSubject: string): Promise<boolean> {
+    const googleSubjectHash = createHash('sha256').update(googleSubject, 'utf8').digest('hex');
+    return googleAnalyticsGrantHeld(this.prisma, { organizationId, userId, googleSubjectHash });
+  }
+
   async liveGrantElsewhere(googleSubject: string, exceptConnectionId: string): Promise<boolean> {
     const other = await this.prisma.googleConnection.findFirst({
       where: { activeGoogleSubject: googleSubject, NOT: { id: exceptConnectionId } },

@@ -1,3 +1,22 @@
+## Owned Media — read-only GA4 connection
+
+Rebuilt 2026-12-14 in agent run `agent-6b203bcd79ce4ca39b943f6b` (the earlier run's branch is gone). Owned Media
+(`/app/admin/owned-media`, ADMIN workspace, `integrations:view`; connect/disconnect `integrations:update`) holds one
+organization-owned GA4 credential in `provider_connections` (`ga4`/ANALYTICS), sealed with
+`LOOP_GOOGLE_ANALYTICS_TOKEN_KEY`; attempts reuse `google_oauth_states` with a GA4 discriminator and PKCE. No migration.
+Scope is exactly `analytics.readonly`, offline, no incremental accumulation; extra scopes are refused and never revoked.
+Disconnect never revokes at Google (shared Workspace client); Workspace disconnect skips the Google revoke for a known GA4
+holder. Properties are listed live for account 394139105 only; sessions/users/page views are read live, not stored.
+
+Callback: production is always `https://app.emgloop.com/api/integrations/google-analytics/callback`. Previews use
+`DEPLOY_PRIME_URL` stamped at build; the all-contexts `GOOGLE_ANALYTICS_OAUTH_REDIRECT_ORIGIN` (old alias) is ignored
+in production and when stale. Unverified until the preview builds: that Netlify sets `DEPLOY_PRIME_URL` to the agent
+alias for this deploy (the page shows the decided callback and deploy id). Netlify's API returned an empty value for
+`LOOP_GOOGLE_ANALYTICS_TOKEN_KEY` on 2026-12-14; if so the page reports it missing and nothing connects. Previews
+share the production database (one `DATABASE_URL` for all contexts), so a preview connect requires an explicit
+in-page authorization. Next: open the preview, confirm the callback/deploy shown, register that exact callback on the
+Google client, then connect. Preview only; Matt merges.
+
 ## Creator Hub Stripe payouts
 
 PR #470 is merged at `3a6037094285ed3c2d07b6b4df4ea14d6d4b23b6`. Matt completed

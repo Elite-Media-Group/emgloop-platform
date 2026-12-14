@@ -330,6 +330,8 @@ export const LOOP_NAV: ShellConfig = {
         { href: '/crm/live/activity', label: 'Live Operations', icon: 'activity', requires: INTELLIGENCE_VIEW, folded: true },
         { href: '/crm/live/calls', label: 'Live Calls', icon: 'chat', requires: INTELLIGENCE_VIEW, folded: true },
         { href: '/crm/live/websites', label: 'Websites', icon: 'grid', requires: INTELLIGENCE_VIEW, folded: true },
+        // The organization's read-only GA4 connection and its properties' sessions, users and page views.
+        { href: '/app/admin/owned-media', label: 'Owned Media', icon: 'chart', requires: INTEGRATIONS_VIEW, workspace: 'ADMIN', folded: true },
         // Internal creator administration (C-02, Creator Hub 2026-09-22): the roster of
         // managed creators, each creator's operating view, and the edit-request queue.
         // Productions themselves are Work OS work and open under WORK, not here.
