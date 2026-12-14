@@ -21,13 +21,13 @@ import {
   type GoogleAnalyticsDeployMetadata,
 } from '../src';
 
-const NEW_ALIAS = 'https://agent-6b203bcd79ce4ca39b943f6b--emgloop2.netlify.app';
-const OLD_ALIAS = 'https://agent-6b201ec138ca65db1d6d4ba7--emgloop2.netlify.app';
+const NEW_ALIAS = 'https://agent-000000000000000000000002--emgloop2.netlify.app';
+const OLD_ALIAS = 'https://agent-000000000000000000000001--emgloop2.netlify.app';
 const preview = (over: Partial<GoogleAnalyticsDeployMetadata> = {}): GoogleAnalyticsDeployMetadata => ({
   context: 'deploy-preview',
   primeUrl: NEW_ALIAS,
   deployId: '6b203bcd79ce4ca39b943f6c',
-  branch: 'agent-6b203bcd79ce4ca39b943f6b',
+  branch: 'agent-000000000000000000000002',
   siteName: 'emgloop2',
   ...over,
 });
@@ -67,7 +67,7 @@ describe('the GA4 callback origin', () => {
     assert.deepEqual(r.requiredSetting, {
       key: GOOGLE_ANALYTICS_ENVIRONMENT.redirectOrigin,
       context: 'deploy-preview',
-      branch: 'agent-6b203bcd79ce4ca39b943f6b',
+      branch: 'agent-000000000000000000000002',
       value: NEW_ALIAS,
     });
     // ...and a branch-scoped override that names exactly this branch's alias is then accepted.
