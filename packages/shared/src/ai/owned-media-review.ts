@@ -316,7 +316,9 @@ export function isOwnedMediaTestPath(path: string): boolean {
   return /(^|\/)(__tests__|tests?|e2e|spec)\/|\.(test|spec)\.[a-z0-9]+$/i.test(path);
 }
 
-export const OWNED_MEDIA_SOURCE_LIMITS = Object.freeze({ maxFiles: 24, maxFileChars: 12_000, maxTotalChars: 110_000, maxBlobBytes: 200_000, maxTreeListed: 400 });
+// The review's input estimate uses roughly two characters per token. Leave room within
+// the 48,000-token policy for search evidence, prompt overhead and the repository listing.
+export const OWNED_MEDIA_SOURCE_LIMITS = Object.freeze({ maxFiles: 16, maxFileChars: 8_000, maxTotalChars: 48_000, maxBlobBytes: 200_000, maxTreeListed: 100 });
 
 export interface OwnedMediaTreeEntry {
   readonly path: string;
@@ -327,14 +329,15 @@ export interface OwnedMediaTreeEntry {
 function relevance(path: string): number | null {
   const p = path.toLowerCase();
   const base = p.split('/').at(-1) ?? p;
-  if (/^(robots\.txt|llms(-full)?\.txt|sitemap[^/]*\.xml|netlify\.toml|_headers|_redirects|manifest\.(json|webmanifest)|site\.webmanifest)$/.test(base)) return 0;
+  if (/^(robots\.txt|llms(-full)?\.txt|netlify\.toml|_headers|_redirects|manifest\.(json|webmanifest)|site\.webmanifest)$/.test(base)) return 0;
   if (/^(next|astro|nuxt|svelte|gatsby|vite|remix|eleventy|\.eleventy)\.config\.[a-z]+$/.test(base) || p === 'package.json') return 0;
   if (!/\.(tsx?|jsx?|mjs|astro|vue|svelte|html?|md|mdx|json|njk|liquid|hbs)$/.test(base)) return null;
-  if (/(seo|meta|head|schema|json-?ld|structured|sitemap|robots|canonical|opengraph|og-image)/.test(p)) return 1;
   if (/(^|\/)(layout|_app|_document|root|document)\.[a-z]+$/.test(p)) return 1;
-  if (/(^|\/)(src\/)?(app|pages|routes)\/(page|index|\+page)\.[a-z]+$/.test(p) || /^(public\/|src\/)?index\.html?$/.test(p)) return 2;
-  if (isOwnedMediaTestPath(p)) return 3;
-  if (/(^|\/)(src\/)?(app|pages|routes|content)\/[^/]+(\/[^/]+)?\.[a-z]+$/.test(p)) return 4;
+  if (/(^|\/)(src\/)?(app|pages|routes)\/(page|index|\+page)\.[a-z]+$/.test(p) || /^(public\/|src\/)?index\.html?$/.test(p)) return 1;
+  if (isOwnedMediaTestPath(p)) return 4;
+  if (!/^(docs|research|content\/geography)\//.test(p) && /(seo|meta|head|schema|json-?ld|structured|sitemap|robots|canonical|opengraph|og-image)/.test(p) && !/\.xml$/.test(base)) return 2;
+  if (/(^|\/)(src\/)?(app|pages|routes|content)\/[^/]+(\/[^/]+)?\.[a-z]+$/.test(p) && !/^content\/geography\//.test(p)) return 3;
+  if (/^sitemap[^/]*\.xml$/.test(base)) return 5;
   return null;
 }
 
@@ -351,7 +354,7 @@ export function selectOwnedMediaReviewFiles(tree: readonly OwnedMediaTreeEntry[]
     const rank = relevance(entry.path);
     if (rank === null) continue;
     // One existing test shows the repository's test conventions; more would crowd out the site itself.
-    if (rank === 3 && tests++ >= 1) continue;
+    if (rank === 4 && tests++ >= 1) continue;
     ranked.push({ path: entry.path, rank });
   }
   ranked.sort((a, b) => a.rank - b.rank || a.path.split('/').length - b.path.split('/').length || a.path.localeCompare(b.path));
