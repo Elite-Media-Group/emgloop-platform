@@ -318,7 +318,7 @@ export function isOwnedMediaTestPath(path: string): boolean {
 
 // The review's input estimate uses roughly two characters per token. Leave room within
 // the 48,000-token policy for search evidence, prompt overhead and the repository listing.
-export const OWNED_MEDIA_SOURCE_LIMITS = Object.freeze({ maxFiles: 16, maxFileChars: 8_000, maxTotalChars: 48_000, maxBlobBytes: 200_000, maxTreeListed: 100 });
+export const OWNED_MEDIA_SOURCE_LIMITS = Object.freeze({ maxFiles: 10, maxFileChars: 3_500, maxTotalChars: 12_000, maxBlobBytes: 200_000, maxTreeListed: 40 });
 
 export interface OwnedMediaTreeEntry {
   readonly path: string;
@@ -331,13 +331,13 @@ function relevance(path: string): number | null {
   const base = p.split('/').at(-1) ?? p;
   if (/^(robots\.txt|llms(-full)?\.txt|netlify\.toml|_headers|_redirects|manifest\.(json|webmanifest)|site\.webmanifest)$/.test(base)) return 0;
   if (/^(next|astro|nuxt|svelte|gatsby|vite|remix|eleventy|\.eleventy)\.config\.[a-z]+$/.test(base) || p === 'package.json') return 0;
+  if (/^sitemap[^/]*\.xml$/.test(base)) return 5;
   if (!/\.(tsx?|jsx?|mjs|astro|vue|svelte|html?|md|mdx|json|njk|liquid|hbs)$/.test(base)) return null;
   if (/(^|\/)(layout|_app|_document|root|document)\.[a-z]+$/.test(p)) return 1;
   if (/(^|\/)(src\/)?(app|pages|routes)\/(page|index|\+page)\.[a-z]+$/.test(p) || /^(public\/|src\/)?index\.html?$/.test(p)) return 1;
   if (isOwnedMediaTestPath(p)) return 4;
-  if (!/^(docs|research|content\/geography)\//.test(p) && /(seo|meta|head|schema|json-?ld|structured|sitemap|robots|canonical|opengraph|og-image)/.test(p) && !/\.xml$/.test(base)) return 2;
+  if (!/^(docs|research|content\/geography)\//.test(p) && /(seo|meta|head|schema|json-?ld|structured|sitemap|robots|canonical|opengraph|og-image)/.test(p)) return 2;
   if (/(^|\/)(src\/)?(app|pages|routes|content)\/[^/]+(\/[^/]+)?\.[a-z]+$/.test(p) && !/^content\/geography\//.test(p)) return 3;
-  if (/^sitemap[^/]*\.xml$/.test(base)) return 5;
   return null;
 }
 
