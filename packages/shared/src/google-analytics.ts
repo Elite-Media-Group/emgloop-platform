@@ -115,10 +115,15 @@ export function netlifyBranchAlias(branch: string): string | null {
  *   local            only an http://localhost override (a separate development client).
  *   anything else    (branch-deploy included) fails closed: previews only.
  */
-export function resolveGoogleAnalyticsOrigin(metadata: GoogleAnalyticsDeployMetadata, overrideRaw: string | null | undefined): GoogleAnalyticsOrigin {
+export function resolveGoogleAnalyticsOrigin(
+  metadata: GoogleAnalyticsDeployMetadata,
+  overrideRaw: string | null | undefined,
+  /** The callback route on the decided origin. The Search Console connection shares the origin rule, not the path. */
+  callbackPath: string = GOOGLE_ANALYTICS_CALLBACK_PATH,
+): GoogleAnalyticsOrigin {
   const override = typeof overrideRaw === 'string' && overrideRaw.trim() !== '' ? overrideRaw.trim().replace(/\/+$/, '') : null;
   const ok = (origin: string, basis: GoogleAnalyticsOriginBasis, note: GoogleAnalyticsOverrideNote): GoogleAnalyticsOrigin => {
-    const redirectUri = oauthRedirectUri(origin, GOOGLE_ANALYTICS_CALLBACK_PATH);
+    const redirectUri = oauthRedirectUri(origin, callbackPath);
     return redirectUri ? { ok: true, origin, redirectUri, basis, override: note } : { ok: false, reason: 'PREVIEW_ORIGIN_UNKNOWN', override: note, requiredSetting: null };
   };
 

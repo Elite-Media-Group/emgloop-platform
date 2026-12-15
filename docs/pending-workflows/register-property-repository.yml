@@ -1,0 +1,117 @@
+# Register Property Repository -- record which GitHub repository a registered website property's source lives in.
+#
+# Owned Media (2026-12-14). The mapping decides which source an AI website review reads and where an APPROVED change
+# may be proposed as a draft pull request. It is recorded here, by a person, for one organization; it starts
+# REGISTERED and is VERIFIED in-app by an Owner or Admin, where GitHub must confirm the Loop GitHub App installation
+# belongs to the repository's owner and can read it. A repository or installation another organization holds is
+# REFUSED, never moved. Replacing a mapping clears its verification.
+#
+# It contacts no provider and holds no GitHub credential. DRY RUN FIRST: `dry_run: true` validates and writes nothing.
+#
+# NO SCHEDULE, NO PUSH, NO PULL_REQUEST, NO WORKFLOW_CALL -- a human starts this from the Actions tab.
+
+name: Register Property Repository
+
+on:
+  workflow_dispatch:
+    inputs:
+      organization_slug:
+        description: 'Organization slug the property belongs to'
+        required: true
+        type: string
+      property_key:
+        description: 'The registered property key, e.g. consumersupporthelp'
+        required: true
+        type: string
+      repository:
+        description: 'GitHub repository as owner/name'
+        required: true
+        type: string
+      installation_id:
+        description: 'The Loop GitHub App installation id on that owner (digits)'
+        required: true
+        type: string
+      base_branch:
+        description: 'The branch reviews pin to and draft PRs target'
+        required: true
+        default: main
+        type: string
+      dry_run:
+        description: 'Check what this would do and write nothing'
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: register-property-repository
+  cancel-in-progress: false
+
+jobs:
+  register:
+    name: Register property repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Fail closed when the database credential is missing
+        env:
+          DATABASE_URL: ${{ secrets.DIRECT_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${DATABASE_URL:-}" ]; then
+            echo "::error::Missing repository secret: DIRECT_DATABASE_URL"
+            exit 1
+          fi
+          echo "The required secret is present."
+
+      - name: Validate the requested input
+        env:
+          ORG_SLUG: ${{ inputs.organization_slug }}
+          PROPERTY_KEY: ${{ inputs.property_key }}
+          REPOSITORY: ${{ inputs.repository }}
+          INSTALLATION_ID: ${{ inputs.installation_id }}
+          BASE_BRANCH: ${{ inputs.base_branch }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s' "${ORG_SLUG}" | grep -Eq '^[a-z0-9][a-z0-9-]{0,62}$' || { echo "::error::organization_slug shape"; exit 1; }
+          printf '%s' "${PROPERTY_KEY}" | grep -Eq '^[a-z0-9][a-z0-9-]{0,62}$' || { echo "::error::property_key shape"; exit 1; }
+          printf '%s' "${REPOSITORY}" | grep -Eq '^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$' || { echo "::error::repository must be owner/name"; exit 1; }
+          printf '%s' "${INSTALLATION_ID}" | grep -Eq '^[0-9]{1,20}$' || { echo "::error::installation_id must be digits"; exit 1; }
+          printf '%s' "${BASE_BRANCH}" | grep -Eq '^[A-Za-z0-9._/-]{1,200}$' || { echo "::error::base_branch shape"; exit 1; }
+          echo "Validated."
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Prove the runner's boundary before touching the database
+        run: |
+          set -euo pipefail
+          npm run test:operations
+
+      - name: Register
+        env:
+          DATABASE_URL: ${{ secrets.DIRECT_DATABASE_URL }}
+          ORG_SLUG: ${{ inputs.organization_slug }}
+          PROPERTY_KEY: ${{ inputs.property_key }}
+          REPOSITORY: ${{ inputs.repository }}
+          INSTALLATION_ID: ${{ inputs.installation_id }}
+          BASE_BRANCH: ${{ inputs.base_branch }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          args=(--organization "${ORG_SLUG}" --key "${PROPERTY_KEY}" --repository "${REPOSITORY}" --installation-id "${INSTALLATION_ID}" --base-branch "${BASE_BRANCH}")
+          if [ "${DRY_RUN}" = "true" ]; then args+=(--dry-run); fi
+          npm run register:property-repository -- "${args[@]}"

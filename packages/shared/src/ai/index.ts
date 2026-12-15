@@ -20,6 +20,7 @@ export * from './telegram-triage-v5';
 export * from './intelligence-tasks';
 export * from './meeting-summary';
 export * from './trend-research';
+export * from './owned-media-review';
 // Phases F-G: the situation synthesis / verification contracts and the Briefing contract.
 export * from './situation-contracts';
 export * from './briefing-contract';

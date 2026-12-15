@@ -1,0 +1,61 @@
+name: Owned Media Search Console
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'packages/shared/src/google-search-console.ts'
+      - 'packages/shared/src/google-analytics.ts'
+      - 'packages/shared/src/ai/owned-media-review.ts'
+      - 'packages/providers/src/google-search-console/**'
+      - 'packages/providers/src/google-analytics/**'
+      - 'packages/database/src/repositories/organization-google-grant.repository.ts'
+      - 'packages/database/src/repositories/google-search-console.repository.ts'
+      - 'packages/database/src/repositories/google-analytics.repository.ts'
+      - 'packages/database/src/repositories/google-connection.repository.ts'
+      - 'packages/database/src/services/google/**'
+      - 'packages/database/src/services/owned-media/**'
+      - 'packages/database/prisma/**'
+      - 'apps/web/src/google-search-console/**'
+      - 'apps/web/src/app/api/integrations/google-search-console/**'
+      - 'apps/web/src/app/app/admin/owned-media/**'
+      - '**/test/google-search-console*.test.ts*'
+      - '**/test/owned-media*.test.ts*'
+      - '.github/workflows/owned-media-search-ci.yml' # its path once installed (see docs/pending-workflows/README.md)
+permissions:
+  contents: read
+jobs:
+  search-console:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: owned_media_search
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U ci -d owned_media_search" --health-interval 10s --health-timeout 5s --health-retries 5
+    env:
+      DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/owned_media_search?schema=public
+      LOOP_TEST_POSTGRES_URL: postgresql://ci:ci@127.0.0.1:5432/owned_media_search?schema=public
+      TSX_TSCONFIG_PATH: apps/web/tsconfig.test.json
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: npm install --no-audit --no-fund
+      - name: Apply every migration to a disposable database
+        run: npm run -w @emgloop/database migrate:deploy
+      - name: Constraints, grant lifecycle and isolation (real Postgres)
+        run: node --import tsx --test packages/database/test/google-search-console.postgres.test.ts
+      - name: Connector, evidence and review contracts
+        run: >-
+          node --import tsx --test
+          packages/shared/test/google-search-console.test.ts packages/shared/test/google-analytics.test.ts packages/shared/test/owned-media-review.test.ts
+          packages/providers/test/google-search-console.test.ts packages/providers/test/google-analytics.test.ts
+          packages/database/test/google-search-console.test.ts packages/database/test/google-analytics.test.ts
+          packages/database/test/owned-media.test.ts packages/database/test/owned-media-search-console.test.ts
+      - name: Web routes and Owned Media page
+        run: npx tsx --tsconfig apps/web/tsconfig.test.json --test apps/web/test/google-search-console.test.tsx apps/web/test/google-analytics.test.tsx apps/web/test/owned-media-reviews.test.tsx

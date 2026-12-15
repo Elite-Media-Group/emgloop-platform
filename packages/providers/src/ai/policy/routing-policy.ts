@@ -112,7 +112,10 @@ function target(
 // was not Claude; no fallback to the subject's own provider -- with OpenAI uncommissioned a Claude-written
 // situation is simply not independently verified, and says so), and the Briefing (SYNTHESIS lane). One model
 // per call: no task calls both providers for the same answer. Existing entries are UNCHANGED.
-export const AI_ROUTING_POLICY_VERSION = 'routing.2026-12-04.21';
+// .22 (2026-12-14, Owned Media): adds the per-property website review (INTERACTIVE lane: an Owner or Admin
+// clicked). Claude Opus 5 primary, no fallback: a review that cannot be produced is simply not produced, and an
+// owner can run it again. Existing entries are UNCHANGED.
+export const AI_ROUTING_POLICY_VERSION = 'routing.2026-12-14.22';
 
 function situationRoute(taskId: string) {
   return Object.freeze({
@@ -167,6 +170,12 @@ export const AI_ROUTING_POLICY: AiRoutingPolicy = Object.freeze({
         pricing:Object.freeze({...aiCatalogModel('openai','gpt-6.1-terra')!.pricing,fixedCallMicros:40_000,listVersion:'openai-web-search-2026-12-04'})}),
       fallback:null,fallbackPermitted:false,budgetClass:'trend-research',lane:'BACKGROUND',
       providerChoiceReason:'Public web research with at most four hosted searches; fixed search fee plus model tokens, no private context.',
+    }),
+    'owned_media.website.review': Object.freeze({
+      taskId: 'owned_media.website.review', taskVersion: '1.0.0',
+      primary: target('anthropic', 'claude-opus-5', { reasoningEffort: 'medium', timeoutMs: 40_000, maxOutputTokens: 8_000 }),
+      fallback: null, fallbackPermitted: false, budgetClass: 'owned-media-review', lane: 'INTERACTIVE',
+      providerChoiceReason: 'Reading a bounded, pinned repository selection beside aggregate evidence is general reasoning; Claude Opus 5 is the commissioned primary. No fallback: an unavailable review is not shopped elsewhere.',
     }),
     'meeting.summary': Object.freeze({
       taskId: 'meeting.summary', taskVersion: '1.0.0',
@@ -298,7 +307,8 @@ export const AI_ROUTING_POLICY: AiRoutingPolicy = Object.freeze({
 // .6 (2026-09-26, Loop Intelligence Phases F-G): adds situation-synthesis, situation-verification and
 // loop-briefing, again WITHOUT raising the organization or global ceilings. A synthesis runs only for a
 // CHANGED cluster. Briefings reuse matching fresh evidence and pace model refreshes per viewer.
-export const AI_BUDGET_POLICY_VERSION = 'budget.2026-12-04.12';
+// .13 (2026-12-14): the Owned Media website review class -- at most 8 reviews a day per organization.
+export const AI_BUDGET_POLICY_VERSION = 'budget.2026-12-14.13';
 
 export const AI_BUDGET_POLICY: AiBudgetPolicy = Object.freeze({
   version: AI_BUDGET_POLICY_VERSION,
@@ -306,6 +316,10 @@ export const AI_BUDGET_POLICY: AiBudgetPolicy = Object.freeze({
     'trend-research': Object.freeze({
       maxInputTokensPerCall:48_000,maxOutputTokensPerCall:4000,
       taskDaily:Object.freeze({maxInvocations:48,maxInputTokens:2_304_000,maxOutputTokens:192_000}),
+    }),
+    'owned-media-review': Object.freeze({
+      maxInputTokensPerCall: 48_000, maxOutputTokensPerCall: 8_000,
+      taskDaily: Object.freeze({ maxInvocations: 8, maxInputTokens: 384_000, maxOutputTokens: 64_000 }),
     }),
     'meeting-summary': Object.freeze({
       maxInputTokensPerCall: 48_000, maxOutputTokensPerCall: 1600,

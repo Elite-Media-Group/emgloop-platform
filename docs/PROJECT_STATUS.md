@@ -1,3 +1,31 @@
+## Owned Media — read-only Google Search Console connection (built 2026-12-15, not connected)
+
+A second organization-owned, read-only credential (`google_search_console`/ANALYTICS in `provider_connections`), separate
+from GA4: shared "EMG Loop Web" client, exactly `webmasters.readonly`, offline, PKCE, no incremental scopes, never revoked
+at Google; keys HKDF-derived from the GA4 key material. GA4's grant repository was generalized into
+`OrganizationGoogleGrantRepository` (GA4 behaviour and tests unchanged). Owned Media shows the connection and, per
+registered property, whether its exact `searchConsoleSiteUrl` is readable on the live Sites list. Reviews get 7d/28d/prior-28d
+totals plus top pages and minimized top queries (not stored); the contract refuses answer-engine visibility claims from any source.
+
+Not live until: migration `20261215000000_google_search_console_oauth_states` is dispatched (constraint-only; without it
+connect fails in Postgres — verified against PG17); the callback
+`https://app.emgloop.com/api/integrations/google-search-console/callback` is added to the Google client and the Search Console
+API is enabled; CSH's site is registered (`--search-console-site`). Pilot binding unverified: this run could not read the registry.
+Runbook: `docs/runbooks/owned-media-reviews.md` §6. CI: `docs/pending-workflows/owned-media-search-ci.yml` (not installed; see that folder's README).
+
+## Owned Media — AI website reviews per property (built 2026-12-14, not commissioned)
+
+Owned Media now lists every registered property (Consumer Support Help first, as the pilot) with a per-property
+review page. The GA4 property browser and raw metrics were removed; the connection/credential panel is unchanged.
+A review uses the property's own bound GA4 aggregates (7d/28d, values not stored), a verified repository pinned to
+one commit (read-only, secret-filtered, untrusted), and records search/AEO gaps (no connector exists). Proposals are
+editable, approved by exact revision+hash, re-approved after edits or a moved base, and opened as draft PRs from a
+new branch in production only. Task `owned_media.website.review` (routing .22, budget .13).
+
+Not live until: migration `20261214230000_owned_media_reviews` is dispatched; a GitHub App is created and
+`LOOP_GITHUB_APP_ID`/`LOOP_GITHUB_APP_PRIVATE_KEY` are set; the Register Property Repository workflow is installed from `docs/pending-workflows/` and the CSH mapping is recorded
+and verified in-app; the task is activated. Pilot unverified: no mapping exists. See `docs/runbooks/owned-media-reviews.md`.
+
 ## Owned Media — read-only GA4 connection
 
 Rebuilt 2026-12-14 in agent run `agent-6b203bcd79ce4ca39b943f6b` (the earlier run's branch is gone). Owned Media
@@ -6,7 +34,7 @@ organization-owned GA4 credential in `provider_connections` (`ga4`/ANALYTICS), s
 `LOOP_GOOGLE_ANALYTICS_TOKEN_KEY`; attempts reuse `google_oauth_states` with a GA4 discriminator and PKCE. No migration.
 Scope is exactly `analytics.readonly`, offline, no incremental accumulation; extra scopes are refused and never revoked.
 Disconnect never revokes at Google (shared Workspace client); Workspace disconnect skips the Google revoke for a known GA4
-holder. Properties are listed live for account 394139105 only; sessions/users/page views are read live, not stored.
+holder. Reads are restricted to account 394139105; since 2026-12-14 the page shows no property list or metrics — GA4 aggregates are read live only as review evidence, not stored.
 
 Callback: production is always `https://app.emgloop.com/api/integrations/google-analytics/callback`. Previews use
 `DEPLOY_PRIME_URL` stamped at build; the all-contexts `GOOGLE_ANALYTICS_OAUTH_REDIRECT_ORIGIN` (old alias) is ignored

@@ -832,6 +832,33 @@ export {
   GoogleAnalyticsRepository,
   googleAnalyticsGrantHeld,
 } from './repositories/google-analytics.repository';
+// The organization's read-only Search Console connection (Owned Media, 2026-12-15), and the one organization
+// Google grant path both it and GA4 are instances of.
+export { GoogleSearchConsoleService, googleSearchConsoleKeys } from './services/google/google-search-console.service';
+export type {
+  GoogleSearchConsoleBinding,
+  GoogleSearchConsoleBindingsResult,
+  GoogleSearchConsoleEvidence,
+  GoogleSearchConsoleEvidenceResult,
+  GoogleSearchConsolePort,
+  GoogleSearchConsolePrincipal,
+  GoogleSearchConsoleReadFailure,
+  GoogleSearchConsoleServiceDeps,
+  GoogleSearchConsoleSessionPrincipal,
+  GoogleSearchConsoleStatus,
+  SearchConsoleBreakdown,
+  SearchConsoleTotals,
+  SearchConsoleWindowTotals,
+} from './services/google/google-search-console.service';
+export { createGoogleSearchConsolePort } from './services/google/google-search-console-port';
+export {
+  GOOGLE_SEARCH_CONSOLE_AUDIT_ACTIONS,
+  GOOGLE_SEARCH_CONSOLE_STATE_CAPABILITY,
+  GOOGLE_SEARCH_CONSOLE_STATE_RETURN_TO,
+  GoogleSearchConsoleRepository,
+  googleSearchConsoleGrantHeld,
+} from './repositories/google-search-console.repository';
+export { OrganizationGoogleGrantRepository, organizationGoogleGrantHeld } from './repositories/organization-google-grant.repository';
 
 // The Gmail sync as a runtime assembles it (GM-1): one assembly for the visit refresh, the
 // manual refresh and the scheduled cycle, plus the two on-demand reads that are never stored.
@@ -1084,3 +1111,10 @@ export type { AnalyticsSource, AnalyticsReviewEvidence } from './creator/creator
 export { stripePayoutConfig, StripeGlobalPayoutsApi } from './creator/payments/stripe';
 
 export { QualificationIntakeRepository } from './intake/qualification-intake.repository';
+
+// Owned Media website reviews (2026-12-14): per-property AI reviews over scoped GA4 aggregates and a verified,
+// pinned, read-only repository selection; editable change proposals approved by hash; draft PRs only.
+export { OwnedMediaRepository, OwnedMediaSchemaMissing, sourceRepositoryRegistrationProblems } from './repositories/owned-media.repository';
+export type { OwnedMediaActor, SourceRepositoryRegistration } from './repositories/owned-media.repository';
+export { OwnedMediaService, OWNED_MEDIA_PILOT_KEY, ownedMediaChangeHash, proposalEdits, reviewAnswer } from './services/owned-media/owned-media.service';
+export type { OwnedMediaEvidenceRef, OwnedMediaFailure, OwnedMediaGap, OwnedMediaOutcome, OwnedMediaPrincipal, OwnedMediaServiceDeps, OwnedMediaSourcePin } from './services/owned-media/owned-media.service';

@@ -74,7 +74,8 @@ export function googleAnalyticsAuthorizationUrl(request: GoogleAnalyticsAuthoriz
   return `${GOOGLE_OAUTH_ENDPOINTS.authorize}?${params.toString()}`;
 }
 
-async function call(
+/** One bounded call to a Google API: aborted at the timeout, the body parsed once, never thrown. */
+export async function googleApiCall(
   options: GoogleAnalyticsCallOptions,
   url: string,
   init: { method: 'GET' | 'POST'; headers: Record<string, string>; body?: string },
@@ -127,7 +128,7 @@ export interface GoogleTokenInfo {
 
 /** What Google says about an access token. POSTed, so the token is never in a URL. Null on any failure. */
 export async function readGoogleTokenInfo(options: GoogleAnalyticsCallOptions & { readonly accessToken: string }): Promise<GoogleTokenInfo | null> {
-  const result = await call(options, GOOGLE_ANALYTICS_ENDPOINTS.tokenInfo, {
+  const result = await googleApiCall(options, GOOGLE_ANALYTICS_ENDPOINTS.tokenInfo, {
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
     body: new URLSearchParams({ access_token: options.accessToken }).toString(),
@@ -198,7 +199,7 @@ export async function listGoogleAnalyticsProperties(
   for (let page = 0; page < maxPages; page += 1) {
     const params = new URLSearchParams({ filter: `parent:accounts/${options.accountId}`, pageSize: String(GOOGLE_ANALYTICS_PROPERTY_PAGE_SIZE) });
     if (pageToken) params.set('pageToken', pageToken);
-    const result = await call(options, `${GOOGLE_ANALYTICS_ENDPOINTS.adminProperties}?${params.toString()}`, { method: 'GET', headers: bearer(options.accessToken) });
+    const result = await googleApiCall(options, `${GOOGLE_ANALYTICS_ENDPOINTS.adminProperties}?${params.toString()}`, { method: 'GET', headers: bearer(options.accessToken) });
     if (typeof result === 'string') return { ok: false, failure: result };
     if (result.status !== 200) return { ok: false, failure: googleAnalyticsErrorClass(result.status, result.payload) };
     const parsed = parseGoogleAnalyticsPropertyPage(result.payload, options.accountId);
@@ -273,7 +274,7 @@ export async function runGoogleAnalyticsSummary(
   options: GoogleAnalyticsCallOptions & { readonly accessToken: string; readonly property: string; readonly startDate: string; readonly endDate: string },
 ): Promise<GoogleAnalyticsSummaryResult> {
   if (!PROPERTY_NAME.test(options.property) || !DATE.test(options.startDate) || !DATE.test(options.endDate)) return { ok: false, failure: 'REJECTED' };
-  const result = await call(options, `${GOOGLE_ANALYTICS_ENDPOINTS.dataApi}/${options.property}:runReport`, {
+  const result = await googleApiCall(options, `${GOOGLE_ANALYTICS_ENDPOINTS.dataApi}/${options.property}:runReport`, {
     method: 'POST',
     headers: { ...bearer(options.accessToken), 'content-type': 'application/json' },
     body: JSON.stringify({

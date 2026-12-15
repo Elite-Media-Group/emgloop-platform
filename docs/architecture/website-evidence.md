@@ -292,8 +292,10 @@ rules, and `SourceMetricWindowRepository.upsert` enforces them:
   FINAL window. Completeness `PARTIAL` is carried on reads (`AnalyticsResult.completeness`).
 - **Quality flags**, each nullable: `sampledPercent`, `thresholded`, `rolledUp`, `truncated`, `emptyReason`,
   `timeZone`.
-- **Forbidden dimensions:** search query text, campaign names and keywords. No row can carry one, and none
-  reaches a model.
+- **Forbidden dimensions:** search query text, campaign names and keywords. No row can carry one. (Changed
+  2026-12-15, by request: an Owned Media review may send Google's top queries for a property's own verified
+  Search Console site to the review model live, minimized by `minimizeSearchQuery` — emails, phone-like or long
+  digit runs, URLs and long text dropped — and never stored as data. The review's own text may quote a query.)
 - **Tenancy.** A window can reference a web property only through the composite FK
   `(webPropertyId, organizationId)`.
 
@@ -349,9 +351,12 @@ These are the decisions for the Google connectors:
   WIF proves impossible, and would be sealed like any other organization credential.
 - **GA4.** Analytics Data API (`runReport`), scope `https://www.googleapis.com/auth/analytics.readonly`. The
   service account is added to each GA4 property as **Viewer**.
-- **Search Console.** Search Console API (`searchanalytics.query`), scope
-  `https://www.googleapis.com/auth/webmasters.readonly`. The service account is added to each site as a
-  **Restricted** user. Query text is never requested for storage.
+- **Search Console.** Search Console API (`sites.list`, `searchAnalytics.query`), scope
+  `https://www.googleapis.com/auth/webmasters.readonly`. **Built 2026-12-15 as an organization OAuth grant, not a
+  service account** (the GA4 precedent): a separate `provider_connections` row (`google_search_console`), the shared
+  "EMG Loop Web" client, offline, PKCE, no incremental scopes, never revoked at Google. A site is read only when
+  the registry's exact `searchConsoleSiteUrl` is in the connected account's live Sites list with a readable
+  permission. Query text is never requested for storage.
 - **Binding.** A connector reads only the `ga4PropertyId` / `searchConsoleSiteUrl` recorded on a registered
   `web_properties` row, for that row's organization. Each binding must lie within the row's `primaryDomain`.
 - **Confused-deputy protection.** One Loop service account may be granted access by many organizations, so

@@ -438,8 +438,10 @@ export const EMPTY_SOURCE_WINDOW_QUALITY: SourceWindowQuality = Object.freeze({
 });
 
 /**
- * The dimensions each external source may store, and the metrics. Search query text and campaign names are
- * ABSENT by decision -- not stored, not modelled, not sent to a model -- so no row can carry one.
+ * The dimensions each external source may STORE, and the metrics. Search query text and campaign names are ABSENT
+ * by decision -- never stored in a window -- so no row can carry one. (Since 2026-12-15 an Owned Media review may send
+ * Google's top queries for a property's own verified site to the review model LIVE, minimized and not stored by
+ * Loop as data: services/owned-media + @emgloop/shared `minimizeSearchQuery`.)
  */
 export const WEBSITE_SOURCE_CONTRACT: Readonly<Record<string, { readonly dimensions: readonly string[]; readonly metrics: readonly string[] }>> = {
   GOOGLE_ANALYTICS: {
