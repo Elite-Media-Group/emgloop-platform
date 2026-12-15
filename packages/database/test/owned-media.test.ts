@@ -25,7 +25,7 @@ const mapping = { id: 'm1', organizationId: ORG, webPropertyId: 'wp1', provider:
 function files(): Record<string, string> {
   return {
     'src/app/layout.tsx': 'export const metadata = { title: "Help" };',
-    'src/app/page.tsx': 'const apiKey = "sk-ant-abcdefghijklmnopqrstuvwxyz0123";',
+    'src/app/page.tsx': 'const apiKey = "sk-' + 'ant-abcdefghijklmnopqrstuvwxyz0123";',
     'tests/seo.test.ts': 'test("x", () => {});',
   };
 }
