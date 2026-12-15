@@ -173,9 +173,9 @@ export const AI_ROUTING_POLICY: AiRoutingPolicy = Object.freeze({
     }),
     'owned_media.website.review': Object.freeze({
       taskId: 'owned_media.website.review', taskVersion: '1.0.0',
-      primary: target('anthropic', 'claude-opus-5', { reasoningEffort: 'medium', timeoutMs: 40_000, maxOutputTokens: 8_000 }),
+      primary: target('openai', 'gpt-6.1-terra', { reasoningEffort: 'low', timeoutMs: 35_000, maxOutputTokens: 4_000 }),
       fallback: null, fallbackPermitted: false, budgetClass: 'owned-media-review', lane: 'INTERACTIVE',
-      providerChoiceReason: 'Reading a bounded, pinned repository selection beside aggregate evidence is general reasoning; Claude Opus 5 is the commissioned primary. No fallback: an unavailable review is not shopped elsewhere.',
+      providerChoiceReason: 'Use the existing low-effort OpenAI route for interactive structured reviews of bounded evidence.',
     }),
     'meeting.summary': Object.freeze({
       taskId: 'meeting.summary', taskVersion: '1.0.0',
