@@ -368,6 +368,9 @@ model Organization {
   creatorAudienceSnapshots    CreatorAudienceSnapshot[]
   creatorCompensationEntries  CreatorCompensationEntry[]
   webProperties               WebProperty[]
+  webPropertySourceRepositories WebPropertySourceRepository[]
+  ownedMediaReviews           OwnedMediaReview[]
+  ownedMediaChangeProposals   OwnedMediaChangeProposal[]
   sourceMetricWindows         SourceMetricWindow[]
 
   @@index([sourceKey])
@@ -6162,7 +6165,9 @@ model GoogleOAuthState {
   nonceHash      String
   /// The capabilities this attempt asked for.
   capabilities   String[]
-  /// ONBOARDING or CONNECTIONS: where the callback returns the person. Never read from the callback.
+  /// ONBOARDING or CONNECTIONS (Workspace), GOOGLE_ANALYTICS or GOOGLE_SEARCH_CONSOLE (organization grants): which
+  /// consumer may complete the attempt and where it returns. Never read from the callback. Postgres CHECKs pair each
+  /// organization grant with exactly its one capability.
   returnTo       String
   expiresAt      DateTime
   consumedAt     DateTime?
@@ -7938,6 +7943,9 @@ model WebProperty {
 
   organization  Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   metricWindows SourceMetricWindow[]
+  sourceRepository  WebPropertySourceRepository?
+  ownedMediaReviews OwnedMediaReview[]
+  ownedMediaChangeProposals OwnedMediaChangeProposal[]
 
   /// The composite key a metric window's property reference uses: a window can only name ITS organization's property.
   @@unique([id, organizationId])
@@ -8873,4 +8881,114 @@ model MeetingCapture {
 
   @@index([organizationId, requestedById, createdAt], map: "meeting_captures_requester_idx")
   @@map("meeting_captures")
+}
+
+/// OWNED MEDIA (2026-12-14). The ONE GitHub repository a registered website property's source lives in. Recorded by
+/// an operator act (`Register Property Repository`, never a request path), then VERIFIED live by an Owner or Admin:
+/// the GitHub App installation must belong to the repository's owner and reach the repository. A repository, and an
+/// installation, belong to at most one organization. Nothing here is a credential: the App key is a deployment secret.
+model WebPropertySourceRepository {
+  id                 String    @id @default(cuid())
+  organizationId     String
+  webPropertyId      String    @unique
+  /// Only `github` today.
+  provider           String    @default("github")
+  owner              String
+  name               String
+  installationId     String
+  /// GitHub's numeric repository id, recorded at verification. A renamed or replaced repository no longer matches.
+  githubRepositoryId String?
+  /// The base branch reviews pin to and draft PRs target. Recorded at registration; checked at verification.
+  baseBranch         String
+  /// REGISTERED | VERIFIED | FAILED. Only VERIFIED permits source review or a change.
+  state              String    @default("REGISTERED")
+  lastFailureClass   String?
+  verifiedAt         DateTime?
+  verifiedByUserId   String?
+  registeredByUserId String?
+  registeredAt       DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  webProperty  WebProperty  @relation(fields: [webPropertyId, organizationId], references: [id, organizationId], onDelete: Cascade)
+
+  @@unique([webPropertyId, organizationId])
+  @@unique([provider, owner, name])
+  @@index([organizationId])
+  @@index([installationId])
+  @@map("web_property_source_repositories")
+}
+
+/// One AI website review of one property. Stores evidence REFERENCES, windows and gaps -- never GA4 values, never
+/// repository content -- plus the validated answer and the AI invocation it came from.
+model OwnedMediaReview {
+  id                String   @id @default(cuid())
+  organizationId    String
+  webPropertyId     String
+  /// COMPLETED | NOT_PRODUCED. A review the runtime refused or rejected is recorded so the attempt is auditable.
+  state             String
+  outcomeCode       String?
+  requestedByUserId String
+  /// [{ ref, kind, label, window, status }]
+  evidence          Json     @default("[]")
+  /// [{ code, text }] computed by Loop, not the model.
+  gaps              Json     @default("[]")
+  /// { owner, name, repositoryId, baseBranch, sha, files: [{ path, blobSha, truncated }], excludedSecret, excludedOther, treeTruncated } or null
+  sourcePin         Json?
+  /// The validated OwnedMediaReviewAnswer, or null.
+  answer            Json?
+  aiInvocationId    String?
+  createdAt         DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  webProperty  WebProperty  @relation(fields: [webPropertyId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  proposals    OwnedMediaChangeProposal[]
+
+  @@unique([id, organizationId])
+  @@index([organizationId, webPropertyId, createdAt])
+  @@map("owned_media_reviews")
+}
+
+/// An editable, approvable change to a property's repository, from one review recommendation. Approval binds the
+/// EXACT change (title, body, edits), repository and base commit by hash at a revision; any edit or a moved base
+/// clears it. Opening the draft PR is a separate act that re-checks all of it. Status changes are audited.
+model OwnedMediaChangeProposal {
+  id                 String    @id @default(cuid())
+  organizationId     String
+  webPropertyId      String
+  reviewId           String
+  recommendationId   String
+  title              String
+  body               String
+  /// [{ path, find, replace }]
+  edits              Json
+  repositoryOwner    String
+  repositoryName     String
+  githubRepositoryId String
+  baseBranch         String
+  baseSha            String
+  revision           Int       @default(1)
+  changeHash         String
+  /// DRAFT | APPROVED | OPENING | PR_OPENED | FAILED
+  state              String    @default("DRAFT")
+  approvedHash       String?
+  approvedRevision   Int?
+  approvedByUserId   String?
+  approvedAt         DateTime?
+  branchName         String?
+  pullRequestNumber  Int?
+  pullRequestUrl     String?
+  lastFailureClass   String?
+  createdByUserId    String
+  editedByUserId     String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  webProperty  WebProperty      @relation(fields: [webPropertyId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  review       OwnedMediaReview @relation(fields: [reviewId, organizationId], references: [id, organizationId], onDelete: Cascade)
+
+  @@index([organizationId, webPropertyId, createdAt])
+  @@index([reviewId])
+  @@map("owned_media_change_proposals")
 }

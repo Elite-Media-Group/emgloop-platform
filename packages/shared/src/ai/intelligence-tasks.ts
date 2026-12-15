@@ -210,8 +210,31 @@ export const AI_TASK_TREND_RESEARCH: AiTaskDefinition = Object.freeze({
  tools:Object.freeze(['public_web_search']),
 });
 
+/**
+ * OWNED MEDIA WEBSITE REVIEW (2026-12-14). One registered website property: its registry facts, scoped aggregate
+ * GA4 evidence for its own bound property, configured search evidence (none connected yet) and a bounded,
+ * secret-filtered selection of its verified repository at one pinned commit (UNTRUSTED). READ_ONLY and tool-free:
+ * proposed edits are stored as proposals a person edits and approves; the model writes nothing anywhere.
+ * Invoked by an Owner or Admin (integrations:update is re-checked by the service); readers need integrations:view.
+ */
+export const AI_TASK_OWNED_MEDIA_REVIEW: AiTaskDefinition = Object.freeze({
+  ...AI_TASK_LOOP_BRIEFING,
+  taskId: 'owned_media.website.review',
+  version: '1.0.0',
+  capabilityRoute: 'GENERAL_REASONING',
+  resultOwner: Object.freeze({ authority: 'EMPLOYEE_INTELLIGENCE', subjectType: 'EMPLOYEE_QUESTION' } as const),
+  sensitivityCeiling: 'OPERATIONAL',
+  requires: Object.freeze([{ resource: 'integrations', action: 'view' } as const]),
+  invokerRoles: Object.freeze(['OWNER', 'ADMIN']),
+  outputSchemaId: 'owned-media-review.v1',
+  maxOutputTokens: 8000,
+  timeoutMs: 40_000,
+  tools: Object.freeze([]),
+});
+
 /** Every Loop Intelligence task, in phase order. */
 export const AI_INTELLIGENCE_TASKS: readonly AiTaskDefinition[] = Object.freeze([
+  AI_TASK_OWNED_MEDIA_REVIEW,
   AI_TASK_TREND_RESEARCH,
   AI_TASK_MEETING_SUMMARY,
   AI_TASK_MAIL_CONTENT_TRIAGE,

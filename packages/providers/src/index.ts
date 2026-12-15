@@ -316,6 +316,40 @@ export type {
   GoogleAnalyticsSummaryResult,
   GoogleTokenInfo,
 } from './google-analytics/ga4';
+// Google Search Console (Owned Media, 2026-12-15): Sites list and one-page Search Analytics reads. Read-only.
+export {
+  GOOGLE_SEARCH_CONSOLE_ENDPOINTS,
+  GOOGLE_SEARCH_CONSOLE_MAX_ROW_LIMIT,
+  googleSearchConsoleAuthorizationUrl,
+  listGoogleSearchConsoleSites,
+  parseGoogleSearchConsoleReport,
+  parseGoogleSearchConsoleSites,
+  queryGoogleSearchConsole,
+} from './google-search-console/gsc';
+export type {
+  GoogleSearchConsoleDimension,
+  GoogleSearchConsoleFailure,
+  GoogleSearchConsoleReport,
+  GoogleSearchConsoleReportResult,
+  GoogleSearchConsoleRow,
+  GoogleSearchConsoleSiteEntry,
+  GoogleSearchConsoleSitesResult,
+} from './google-search-console/gsc';
+// GitHub, through a GitHub App (Owned Media, 2026-12-14): single-repository installation tokens, pinned reads,
+// and one write path -- a DRAFT pull request from a NEW branch. Never merges, never deploys.
+export {
+  GITHUB_API,
+  githubAppJwt,
+  getGitHubInstallation,
+  mintGitHubInstallationToken,
+  mintGitHubInstallationReadTokenByName,
+  getGitHubRepository,
+  getGitHubBranchHead,
+  getGitHubTree,
+  getGitHubFileAt,
+  openGitHubDraftPullRequest,
+} from './github/github-app';
+export type { GitHubAppCredentials, GitHubDraftPullRequest, GitHubFailure, GitHubFetch, GitHubInstallation, GitHubRepository, GitHubResult, GitHubTokenScope, GitHubTreeEntry } from './github/github-app';
 // The Calendar sensor (DL-2): bounded reads of the primary calendar, normalized into the
 // provider-neutral facts in @emgloop/shared. Observes and emits; decides nothing.
 export {

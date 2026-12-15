@@ -383,7 +383,7 @@ export class GoogleWorkspaceService {
     const configured = this.deps.configured;
     if (!configured) return unconfirmed('REVOKE_UNCONFIRMED');
     if (await this.connections.liveGrantElsewhere(revocation.googleSubject, connectionId)) return unconfirmed('REVOKE_SKIPPED_SHARED_GRANT');
-    // The organization's read-only GA4 connection shares this OAuth client. Revoking would end its grant too.
+    // The organization's read-only GA4 and Search Console connections share this OAuth client. Revoking would end their grants too.
     if (await this.connections.analyticsGrantHeld(organizationId, revocation.userId, revocation.googleSubject)) return unconfirmed('REVOKE_SKIPPED_SHARED_GRANT');
     let token: string;
     try {

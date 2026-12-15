@@ -296,6 +296,7 @@ export interface AiClaim {
 
 export interface AiTaskOutput {
   readonly trendResearch?: readonly import('./trend-research').TrendResearchBrief[];
+  readonly ownedMediaReview?: import('./owned-media-review').OwnedMediaReviewAnswer;
   readonly schemaId: string;
   readonly summary: string;
   readonly claims: readonly AiClaim[];

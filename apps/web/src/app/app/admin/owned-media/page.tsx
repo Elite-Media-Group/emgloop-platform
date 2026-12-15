@@ -1,33 +1,39 @@
-// Owned Media (/app/admin/owned-media). The organization's read-only Google Analytics 4 connection.
+// Owned Media (/app/admin/owned-media). The organization's read-only Google Analytics 4 and Google Search Console
+// connections (two separate credentials), and the per-property AI website reviews built on them (2026-12-14/15).
+//
+// GA4 AND SEARCH CONSOLE ARE INTERNAL EVIDENCE ONLY. This page shows each connection's health and credential state,
+// and for Search Console whether each registered property's recorded site is readable through the connected account
+// (exact match on Google's live Sites list) -- but no property browser and no raw metrics: report readers see
+// per-property reviews (./[key]), whose evidence is cited by reference and time window, never as a dashboard.
 //
 // Guarded twice before any read: the ADMIN workspace, then `integrations:view` (Owner, Admin, Manager).
 // Connecting and disconnecting additionally need `integrations:update` (Owner, Admin), enforced again by the
 // service behind each route -- hiding a button is not access control.
 //
-// Everything shown traces to Google's live answer or to the stored connection row. A metric Google did not
-// report is shown as not reported, never as 0. The callback URI shown is the exact one this deploy sends to
+// Everything shown traces to the stored connection row, the website-property registry or a stored review. The
+// callback URI shown is the exact one this deploy sends to
 // Google, decided from Netlify build metadata (never the request Host), so it can be registered verbatim.
 
-import { GOOGLE_ANALYTICS_SCOPE, GOOGLE_ANALYTICS_WINDOWS, isGoogleAnalyticsOutcome, parseGoogleAnalyticsPropertyName, parseGoogleAnalyticsWindow } from '@emgloop/shared';
-import type { GoogleAnalyticsPropertiesResult, GoogleAnalyticsReportResult } from '@emgloop/database';
+import { GOOGLE_ANALYTICS_SCOPE, GOOGLE_SEARCH_CONSOLE_SCOPE, isGoogleAnalyticsOutcome, isGoogleSearchConsoleOutcome } from '@emgloop/shared';
 
 import { requirePermission } from '../../../../auth/guard';
 import { viewerTime } from '../../../../time/viewer-time';
 import { requireWorkspace } from '../../../../workspaces/guard';
 import {
-  OWNED_MEDIA_PATH,
   connectNeedsDatabaseAuthorization,
   googleAnalytics,
   googleAnalyticsDeployFacts,
   googleAnalyticsEnvironment,
 } from '../../../../google-analytics/google-analytics-runtime';
-import { Facts, LoopPage, PageHead, Panel, StateBlock, SummaryStrip } from '../../_loop-os/record';
-import { num } from '../../_loop-os/format';
-import { GA_FAILURE_MESSAGES, GA_OUTCOME_MESSAGES, originBasisText, overrideText } from './owned-media-copy';
+import { Facts, LoopPage, PageHead, Panel, StateBlock } from '../../_loop-os/record';
+import { googleSearchConsole, googleSearchConsoleEnvironment } from '../../../../google-search-console/google-search-console-runtime';
+import { ownedMedia } from '../../../../owned-media/owned-media-runtime';
+import { ReviewList } from './review-list';
+import { GA_FAILURE_MESSAGES, GA_OUTCOME_MESSAGES, GSC_FAILURE_MESSAGES, GSC_OUTCOME_MESSAGES, originBasisText, overrideText, searchConsoleBindingText } from './owned-media-copy';
 
 export const dynamic = 'force-dynamic';
 
-type Search = { ga?: string; property?: string; window?: string };
+type Search = { ga?: string; gsc?: string };
 
 export default async function OwnedMediaPage({ searchParams }: { searchParams?: Search }) {
   await requireWorkspace('ADMIN');
@@ -39,27 +45,21 @@ export default async function OwnedMediaPage({ searchParams }: { searchParams?: 
   const status = await service.status(principal);
 
   const outcome = isGoogleAnalyticsOutcome(searchParams?.ga) ? searchParams!.ga : null;
-  const selected = parseGoogleAnalyticsPropertyName(searchParams?.property);
-  const window = parseGoogleAnalyticsWindow(searchParams?.window);
+  const gscOutcome = isGoogleSearchConsoleOutcome(searchParams?.gsc) ? searchParams!.gsc : null;
   const deploy = googleAnalyticsDeployFacts();
-
-  let properties: GoogleAnalyticsPropertiesResult | null = null;
-  let report: GoogleAnalyticsReportResult | null = null;
-  if (status.permitted && status.connection) {
-    try {
-      properties = await service.properties(principal);
-      if (selected && properties.ok) report = await service.report(principal, selected, window);
-    } catch {
-      properties = { ok: false, failure: 'REJECTED' };
-    }
-  }
+  const reviews = status.permitted ? await ownedMedia(session.organizationId).overview(principal) : null;
+  const gscEnv = googleSearchConsoleEnvironment();
+  const gsc = googleSearchConsole(gscEnv);
+  const gscStatus = await gsc.status(principal);
+  // One live Sites list read, only while a credential is stored: each registered binding is checked by exact match.
+  const gscBindings = gscStatus.permitted && gscStatus.connection ? await gsc.bindings(principal) : null;
 
   return (
     <LoopPage label="Owned Media">
       <PageHead
         trail={[{ label: 'Operations' }, { label: 'Owned Media' }]}
         title="Owned Media"
-        subtitle="Google Analytics 4 for EMG-owned properties · read-only"
+        subtitle="AI website reviews for EMG-owned properties · GA4 and Search Console connection health"
       />
 
       {outcome ? (
@@ -67,6 +67,14 @@ export default async function OwnedMediaPage({ searchParams }: { searchParams?: 
           kind={outcome === 'CONNECTED' || outcome === 'DISCONNECTED' ? 'attention' : 'error'}
           title={GA_OUTCOME_MESSAGES[outcome].title}
           body={GA_OUTCOME_MESSAGES[outcome].body}
+          compact
+        />
+      ) : null}
+      {gscOutcome ? (
+        <StateBlock
+          kind={gscOutcome === 'CONNECTED' || gscOutcome === 'DISCONNECTED' ? 'attention' : 'error'}
+          title={GSC_OUTCOME_MESSAGES[gscOutcome].title}
+          body={GSC_OUTCOME_MESSAGES[gscOutcome].body}
           compact
         />
       ) : null}
@@ -104,6 +112,7 @@ export default async function OwnedMediaPage({ searchParams }: { searchParams?: 
               <StateBlock kind="attention" title="The stored credential was granted for a different Analytics account." body="Reconnect to grant access for the configured account." compact />
             ) : null}
             <ConnectControls
+              kind={GA4_CONTROLS}
               canManage={status.canManage}
               ready={status.configured}
               connected={status.connection !== null}
@@ -111,82 +120,59 @@ export default async function OwnedMediaPage({ searchParams }: { searchParams?: 
             />
           </Panel>
 
-          {status.connection ? (
-            <Panel title="Properties" lead={env.state === 'CONFIGURED' ? `Every GA4 property in accounts/${env.accountId}, from Google’s Admin API.` : undefined}>
-              {properties === null ? null : !properties.ok ? (
-                <StateBlock kind="error" title="Loop could not list the GA4 properties." body={GA_FAILURE_MESSAGES[properties.failure] ?? 'Google did not answer as expected. This is a failure to read, not an empty account.'} />
-              ) : properties.properties.length === 0 ? (
-                <StateBlock kind="empty" title="No properties in this account." body="Google listed no GA4 properties the connected Google account can read in the configured account." />
-              ) : (
-                <>
-                  {properties.truncated ? <p className="loop-panel__lead">Only the first pages were read; the list is incomplete.</p> : null}
-                  <table className="loop-table" aria-label="GA4 properties">
-                    <thead>
-                      <tr><th>Property</th><th>Id</th><th>Time zone</th><th /></tr>
-                    </thead>
-                    <tbody>
-                      {properties.properties.map((p) => (
-                        <tr key={p.name} aria-current={p.name === selected ? 'true' : undefined}>
-                          <td data-label="Property"><span className="loop-table__strong">{p.displayName}</span></td>
-                          <td data-label="Id"><span className="loop-table__muted">{p.name}</span></td>
-                          <td data-label="Time zone">{p.timeZone ?? <span className="loop-table__muted">Not reported</span>}</td>
-                          <td data-label="Report">
-                            <a className="loop-btn" href={`${OWNED_MEDIA_PATH}?property=${encodeURIComponent(p.name)}&window=${window}#report`}>
-                              {p.name === selected ? 'Showing' : 'View report'}
-                            </a>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </>
-              )}
-            </Panel>
-          ) : null}
-
-          {selected && status.connection && properties?.ok ? (
-            <section id="report">
-              <Panel title="Report" lead="Complete days ending yesterday, in the property’s own time zone. GA4 may still revise the most recent days.">
-                <nav aria-label="Reporting window" style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
-                  {Object.entries(GOOGLE_ANALYTICS_WINDOWS).map(([key, days]) => (
-                    <a key={key} className={'loop-btn' + (key === window ? ' loop-btn--primary' : '')} aria-current={key === window ? 'true' : undefined} href={`${OWNED_MEDIA_PATH}?property=${encodeURIComponent(selected)}&window=${key}#report`}>
-                      Last {days} days
-                    </a>
-                  ))}
-                </nav>
-                {report === null ? null : !report.ok ? (
-                  <StateBlock kind="error" title="Loop could not read this report." body={GA_FAILURE_MESSAGES[report.failure] ?? 'Google did not answer as expected. This is a failure to read, not zero traffic.'} />
-                ) : (
+          {gscStatus.permitted ? (
+            <section id="search-console">
+              <Panel
+                title="Google Search Console connection"
+                lead="A second organization-owned, read-only credential (webmasters.readonly), separate from GA4 and from every person’s Google Workspace connection. Reviews use it for Google Search clicks, impressions, CTR and position of each property’s own registered site — never as answer-engine visibility."
+              >
+                <Facts
+                  rows={[
+                    { label: 'State', value: stateText(gscStatus.state, gscStatus.connection !== null) },
+                    { label: 'Configuration', value: gscEnv.state === 'CONFIGURED' ? 'Complete (shared Google client; key derived from the GA4 key material)' : `${gscEnv.state === 'INVALID' ? 'Invalid' : 'Missing'}: ${gscEnv.problems.join(', ')}` },
+                    { label: 'Scope requested', value: GOOGLE_SEARCH_CONSOLE_SCOPE },
+                    { label: 'Scope stored', value: gscStatus.connection ? gscStatus.connection.scopes.join(' ') || '—' : null, unknownText: 'No credential stored' },
+                    { label: 'Connected', value: gscStatus.connection?.connectedAt ? time.dateTime(gscStatus.connection.connectedAt) : null, unknownText: 'Never' },
+                    { label: 'Last successful read', value: gscStatus.connection?.lastSucceededAt ? time.dateTime(gscStatus.connection.lastSucceededAt) : null, unknownText: 'None yet' },
+                    { label: 'Last failure', value: gscStatus.connection?.lastFailureClass ? GSC_FAILURE_MESSAGES[gscStatus.connection.lastFailureClass as keyof typeof GSC_FAILURE_MESSAGES] ?? gscStatus.connection.lastFailureClass : null, unknownText: 'None' },
+                    { label: 'Callback this deploy sends', value: gscEnv.origin.ok ? <code>{gscEnv.origin.redirectUri}</code> : null, unknownText: 'Unavailable — connecting is refused' },
+                    { label: 'Callback decided from', value: gscEnv.origin.ok ? originBasisText(gscEnv.origin.basis) : gscEnv.origin.reason === 'UNTRUSTED_CONTEXT' ? 'This deploy context is not production or a deploy preview' : 'No trusted preview alias in this build' },
+                  ]}
+                />
+                {gscBindings ? (
                   <>
+                    <h3 className="loop-panel__title">Registered site bindings</h3>
+                    {!gscBindings.ok ? (
+                      <StateBlock kind="error" title="The Sites list could not be read." body={GSC_FAILURE_MESSAGES[gscBindings.failure as keyof typeof GSC_FAILURE_MESSAGES] ?? gscBindings.failure} compact />
+                    ) : null}
+                    <Facts
+                      rows={gscBindings.bindings.map((b) => ({
+                        label: b.propertyLabel ?? b.propertyKey,
+                        value: b.siteUrl ? <span><code>{b.siteUrl}</code> · {gscBindings.ok ? searchConsoleBindingText(b.state, b.permissionLevel) : 'Not checked'}</span> : searchConsoleBindingText('NOT_BOUND', null),
+                      }))}
+                    />
                     <p className="loop-panel__lead">
-                      <strong>{report.report.property.displayName}</strong> · {report.report.startDate} to {report.report.endDate} ({report.report.timeZone}) · read {time.dateTime(report.report.readAt)}
+                      Only the exact site recorded on a property is ever read. Loop does not match sites by similarity and does not list other sites the
+                      connected account can see.
                     </p>
-                    {report.report.summary.empty ? (
-                      <StateBlock kind="empty" title="Google reported no data for this window." body="No row came back — the property may be new, untagged, or have had no traffic. This is not shown as zero." />
-                    ) : (
-                      <SummaryStrip
-                        label="GA4 totals"
-                        items={[
-                          { label: 'Sessions', value: metric(report.report.summary.metrics.sessions), unknownText: 'Not reported' },
-                          { label: 'Users', value: metric(report.report.summary.metrics.totalUsers), unknownText: 'Not reported' },
-                          { label: 'Page views', value: metric(report.report.summary.metrics.screenPageViews), unknownText: 'Not reported' },
-                        ]}
-                      />
-                    )}
-                    <QualityNotes quality={report.report.summary.quality} />
                   </>
-                )}
+                ) : null}
+                <ConnectControls
+                  kind={GSC_CONTROLS}
+                  canManage={gscStatus.canManage}
+                  ready={gscStatus.configured}
+                  connected={gscStatus.connection !== null}
+                  needsDatabaseAuthorization={connectNeedsDatabaseAuthorization()}
+                />
               </Panel>
             </section>
           ) : null}
+
+          {reviews ? <ReviewList result={reviews} /> : null}
         </>
       )}
     </LoopPage>
   );
-}
-
-function metric(value: number | null): string | null {
-  return value === null ? null : num(value);
 }
 
 function stateText(state: string, hasCredential: boolean): string {
@@ -205,51 +191,55 @@ function stateText(state: string, hasCredential: boolean): string {
   }
 }
 
-function QualityNotes({ quality }: { quality: { thresholded: boolean | null; rolledUp: boolean | null; sampled: boolean | null; emptyReason: string | null } }) {
-  const notes = [
-    quality.thresholded ? 'Google applied thresholding: some data is withheld to protect privacy.' : null,
-    quality.sampled ? 'Google sampled this report.' : null,
-    quality.rolledUp ? 'Some rows were folded into “(other)”.' : null,
-    quality.emptyReason ? `Google’s empty reason: ${quality.emptyReason}.` : null,
-  ].filter((n): n is string => n !== null);
-  return notes.length ? (
-    <ul className="loop-panel__lead">
-      {notes.map((n) => <li key={n}>{n}</li>)}
-    </ul>
-  ) : null;
-}
+const GA4_CONTROLS = {
+  name: 'Google Analytics',
+  credential: 'GA4 credential',
+  connectPath: '/api/integrations/google-analytics/connect',
+  disconnectPath: '/api/integrations/google-analytics/disconnect',
+  sharedNote: 'the same Google client also serves Google Workspace and Search Console connections and a Google revoke would end those too',
+} as const;
 
-function ConnectControls(props: { canManage: boolean; ready: boolean; connected: boolean; needsDatabaseAuthorization: boolean }) {
+const GSC_CONTROLS = {
+  name: 'Google Search Console',
+  credential: 'Search Console credential',
+  connectPath: '/api/integrations/google-search-console/connect',
+  disconnectPath: '/api/integrations/google-search-console/disconnect',
+  sharedNote: 'the same Google client also serves Google Workspace and GA4 connections and a Google revoke would end those too',
+} as const;
+
+type ControlsKind = { readonly name: string; readonly credential: string; readonly connectPath: string; readonly disconnectPath: string; readonly sharedNote: string };
+
+function ConnectControls(props: { kind: ControlsKind; canManage: boolean; ready: boolean; connected: boolean; needsDatabaseAuthorization: boolean }) {
+  const k = props.kind;
   if (!props.canManage) {
-    return <p className="loop-panel__lead">Only an Owner or Admin can connect or disconnect Google Analytics.</p>;
+    return <p className="loop-panel__lead">Only an Owner or Admin can connect or disconnect {k.name}.</p>;
   }
   if (!props.ready) {
     return <p className="loop-panel__lead">Connecting is unavailable on this deploy until the configuration and callback above are complete.</p>;
   }
   return (
     <div style={{ display: 'grid', gap: 12, marginTop: 12 }}>
-      <form method="post" action="/api/integrations/google-analytics/connect" style={{ display: 'grid', gap: 8 }}>
+      <form method="post" action={k.connectPath} style={{ display: 'grid', gap: 8 }}>
         {props.needsDatabaseAuthorization ? (
           <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
             <input type="checkbox" name="authorizeDatabaseWrite" value="yes" required />
             <span>
-              I authorize this non-production deploy to store the organization’s encrypted GA4 credential in the database it is connected to.
+              I authorize this non-production deploy to store the organization’s encrypted {k.credential} in the database it is connected to.
               On this project that database is shared with production.
             </span>
           </label>
         ) : null}
         <div>
           <button className="loop-btn loop-btn--primary" type="submit">
-            {props.connected ? 'Reconnect Google Analytics (read-only)' : 'Connect Google Analytics (read-only)'}
+            {props.connected ? `Reconnect ${k.name} (read-only)` : `Connect ${k.name} (read-only)`}
           </button>
         </div>
       </form>
       {props.connected ? (
-        <form method="post" action="/api/integrations/google-analytics/disconnect">
+        <form method="post" action={k.disconnectPath}>
           <button className="loop-btn" type="submit">Disconnect</button>
           <p className="loop-panel__lead">
-            Disconnecting deletes Loop’s copy of the credential. It does not revoke the grant at Google, because the same Google client also serves
-            Google Workspace connections and a Google revoke would end those too.
+            Disconnecting deletes Loop’s copy of the credential. It does not revoke the grant at Google, because {k.sharedNote}.
           </p>
         </form>
       ) : null}

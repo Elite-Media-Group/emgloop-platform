@@ -136,11 +136,10 @@ export const INTEGRATION_CATALOG: ProviderSpec[] = [
     notes: 'Receiver, browser SDK and property registry exist. A property\'s events are accepted only once it is registered to its organization (Register Web Property); an unregistered property is refused.',
   },
   // ---- Website evidence from external systems  -  planned (2026-09-30) -----
-  // DECLARED, NOT CONNECTED: the source registry names these four, a web property records which external
-  // property belongs to it. GA4 alone has an adapter: an organization OAuth credential read live from Owned Media
-  // (no scheduler). Search Console is still planned to be read keylessly (Workload Identity Federation), so the
-  // Google entries list no secret; Bing and Clarity credentials are organization-owned, sealed per organization
-  // in provider_connections, never an environment variable.
+  // The source registry names these four, a web property records which external property belongs to it. GA4 and
+  // Search Console have adapters: two separate organization OAuth credentials on the shared Workspace client, read
+  // live from Owned Media reviews (no scheduler, nothing stored but health). Bing and Clarity are not connected;
+  // their credentials will be organization-owned, sealed per organization in provider_connections.
   {
     id: 'ga4',
     displayName: 'Google Analytics 4',
@@ -165,21 +164,22 @@ export const INTEGRATION_CATALOG: ProviderSpec[] = [
     id: 'google_search_console',
     displayName: 'Google Search Console',
     category: 'analytics',
-    blurb: 'Organic Google search clicks, impressions and position per page  -  never query text.',
-    readiness: 'planned',
+    blurb: 'Google web search clicks, impressions, CTR and position per registered site, read live as review evidence.',
+    readiness: 'partial',
     direction: 'inbound',
-    delivery: ['polling'],
-    authentication: 'none',
+    delivery: ['oauth_pull'],
+    authentication: 'oauth2',
     recommendedEvents: [],
     secrets: [],
     pollingSupported: false,
     idempotency: true,
     retrySupported: true,
     setupSteps: [
-      { title: 'Register the property', detail: 'Record the Search Console site (sc-domain: or URL prefix) on the web property.', generates: 'property_id' },
-      { title: 'Grant read access', detail: "Add Loop's Google service account to the site as a Restricted user (webmasters.readonly)." },
+      { title: 'Register the site', detail: 'Record the exact Search Console site (sc-domain: or URL prefix ending in /) on the web property with Register Web Property.', generates: 'property_id' },
+      { title: 'Connect', detail: 'An Owner or Admin connects once in Owned Media with Google consent for webmasters.readonly only (organization-owned, sealed credential, separate from GA4).' },
+      { title: 'Verify', detail: 'Owned Media checks each recorded site against the connected account\'s live Sites list by exact match; only a readable permission is used.' },
     ],
-    notes: 'Not connected. Search Console API, service account via Workload Identity Federation; no connector is built.',
+    notes: 'Organization OAuth (Owned Media, 2026-12-15): Search Analytics totals, top pages and minimized top queries for the property\'s own verified site, read live per review and not stored. No scheduled ingestion into source_metric_windows. Google Search only -- never answer-engine visibility.',
   },
   {
     id: 'bing_webmaster',
