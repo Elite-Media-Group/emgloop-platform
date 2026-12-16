@@ -1,4 +1,4 @@
-// The EMG Loop tracker (public/sdk/emg-loop.js v1.1.0), RUN -- not read: each test loads the real file into a VM
+// The EMG Loop tracker (public/sdk/emg-loop.js v1.2.0), RUN -- not read: each test loads the real file into a VM
 // with a minimal fake DOM, storage that survives page loads (localStorage, and sessionStorage within a tab), a
 // controllable clock and captured network. Proves the session semantics, the page-leave semantics, the click
 // coverage and the minimization at the source.
@@ -183,8 +183,8 @@ const sessions = (events: Record<string, unknown>[]) => [...new Set(events.map((
 describe('the tracker source', () => {
   it('sdk-source.ts is a byte-for-byte mirror of the static file browsers load, with its version', () => {
     assert.equal(EMG_LOOP_SDK_SOURCE, SDK, 'regenerate: node apps/web/scripts/sync-sdk-source.cjs');
-    assert.equal(EMG_LOOP_SDK_VERSION, '1.1.0');
-    assert.match(SDK.split('\n')[0]!, /v1\.1\.0/);
+    assert.equal(EMG_LOOP_SDK_VERSION, '1.2.0');
+    assert.match(SDK.split('\n')[0]!, /v1\.2\.0/);
   });
 });
 
@@ -357,6 +357,16 @@ describe('click coverage: meaningful clicks, minimized at the source', () => {
     p.flush();
     return b.events().filter((e) => !['session_start', 'page_view'].includes(String(e['event'])));
   }
+
+  it('hands off an owned route immediately without phone digits', () => {
+    const b = browser();
+    const p = b.load('/flooring/');
+    p.click(el('a', { href: 'tel:+1 (662) 439-4397' }));
+    const click = b.events().find(e => e['event'] === 'phone_click');
+    assert.equal(click?.['callRoute'], 'flooring');
+    assert.doesNotMatch(JSON.stringify(click), /4397|tel:/);
+    assert.equal(clickOne(el('a', { href: 'tel:+15125550147' }))[0]?.['callRoute'], undefined);
+  });
 
   it('an internal link click records its label and destination PATH; the next page view follows in the same session', () => {
     const b = browser();
