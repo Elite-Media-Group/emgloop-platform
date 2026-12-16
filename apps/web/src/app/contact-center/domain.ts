@@ -1,0 +1,500 @@
+export const templates: Record<string, string[]> = {
+  "SSDI law": [
+    "What help is the caller requesting?",
+    "Application or appeal stage",
+    "Existing representation",
+    "Notice date or deadline to review",
+    "Preferred next step",
+  ],
+  "Personal injury": [
+    "Incident date and location",
+    "Existing representation",
+    "Documents available",
+    "Attorney review needed",
+  ],
+  "Home services": [
+    "Service needed",
+    "Property ZIP code",
+    "Property type",
+    "Desired service window",
+  ],
+  Insurance: [
+    "Product requested",
+    "Coverage start date",
+    "State",
+    "Preferred appointment window",
+  ],
+  Healthcare: [
+    "Service requested",
+    "Preferred location",
+    "New or returning patient",
+    "Scheduling preference",
+  ],
+  "Real estate": [
+    "Buying or selling",
+    "Preferred area",
+    "Target timeframe",
+    "Next step",
+  ],
+  "Professional services": [
+    "Service of interest",
+    "Business goal",
+    "Timeline",
+    "Decision maker",
+  ],
+  General: ["Reason for contact", "Timeline", "Next step"],
+};
+export const stages = [
+  "New",
+  "Contacted",
+  "In review",
+  "Qualified",
+  "Booked",
+  "Won",
+  "Closed",
+];
+export const outcomes = [
+  "Spoke with contact",
+  "No answer",
+  "Voicemail",
+  "Callback requested",
+  "Needs review",
+  "Appointment booked",
+  "Do not contact",
+];
+export const plans = ["Core", "Professional", "Enterprise"] as const;
+export type Plan = (typeof plans)[number];
+export type Member = {
+  id: string;
+  name: string;
+  role: string;
+  presence: string;
+  active: boolean;
+  joined: boolean;
+  email?: string;
+};
+export type Settings = {
+  questions?: string[];
+  follow?: number;
+  brand?: string;
+  limit?: number;
+  overages?: boolean;
+  timezone?: string;
+};
+export type Firm = {
+  id: string;
+  name: string;
+  vertical: string;
+  plan: Plan;
+  seats: number;
+  status: string;
+  trial: string | null;
+  settings: Settings;
+  revision: number;
+};
+export type Item = {
+  id: string;
+  revision: number;
+  name: string;
+  phone: string;
+  email: string;
+  source: string;
+  stage: string;
+  owner: string;
+  value: number;
+  answers: Record<string, string>;
+  created: string;
+  updated: string;
+  dnc: boolean;
+  crm?: string;
+  active?: { at: string; by: string; direction: string };
+  tasks: Task[];
+};
+export type Task = {
+  id: string;
+  at: string;
+  title: string;
+  done: boolean;
+  kind: string;
+};
+export type Entry = {
+  id: string;
+  item: string | null;
+  actor: string;
+  kind: string;
+  at: string;
+  detail: {
+    note?: string;
+    outcome?: string;
+    seconds?: number;
+    direction?: string;
+    score?: number;
+    from?: string;
+    to?: string;
+    call?: string;
+    title?: string;
+  };
+};
+export type Desk = {
+  firm: Firm;
+  me: string;
+  members: Member[];
+  items: Item[];
+  events: Entry[];
+  practice?: boolean;
+  usage?: Usage;
+  period: string;
+};
+export type Input = Record<string, string>;
+export type Usage = {
+  revision: number;
+  minutes: number;
+  voice: number;
+  grid: number;
+  recording: number;
+  transcription: number;
+  assist: number;
+  gb: number;
+  cost: number;
+  other: number;
+  verified: boolean;
+};
+export const blankUsage: Usage = {
+  revision: 0,
+  minutes: 0,
+  voice: 0,
+  grid: 0,
+  recording: 0,
+  transcription: 0,
+  assist: 0,
+  gb: 0,
+  cost: 0,
+  other: 0,
+  verified: false,
+};
+export function check(ok: unknown, msg: string): asserts ok {
+  if (!ok) throw new Issue(msg);
+}
+export class Issue extends Error {}
+export function val(x: unknown, n = 120, required = false) {
+  check(
+    typeof x === "string" &&
+      x.trim().length <= n &&
+      (!required || x.trim().length),
+    "Check the required fields and text lengths.",
+  );
+  return x.trim();
+}
+export function number(x: unknown, max = 1e7) {
+  check(
+    typeof x === "string" &&
+      x.trim() !== "" &&
+      Number.isFinite(+x) &&
+      +x >= 0 &&
+      +x <= max,
+    "Enter a valid nonnegative amount.",
+  );
+  return +x;
+}
+export function option(x: unknown, values: readonly string[]) {
+  check(typeof x === "string" && values.includes(x), "Choose a listed option.");
+  return x;
+}
+export function level(f: Firm, now: string) {
+  return f.trial && f.trial > now ? 2 : plans.indexOf(f.plan);
+}
+export function estimate(f: Firm, u: Usage) {
+  const index = plans.indexOf(f.plan),
+    extra = Math.max(0, f.seats - 5),
+    units = f.seats === 1 ? 0.2 : Math.max(5, f.seats) / 5;
+  const base =
+    f.seats === 1
+      ? [199, 399, 599][index]!
+      : [699, 1199, 1699][index]! + [149, 249, 399][index]! * extra;
+  const allowed = {
+    recording: [10000, 20000, 30000][index]! * units,
+    transcription: [0, 15000, 20000][index]! * units,
+    assist: [0, 7500, 15000][index]! * units,
+    gb: [25, 100, 250][index]! * units,
+  };
+  const over =
+    Math.max(0, u.recording - allowed.recording) * 0.006 +
+    Math.max(0, u.transcription - allowed.transcription) * 0.025 +
+    Math.max(0, u.assist - allowed.assist) * 0.035 +
+    Math.max(0, u.gb - allowed.gb) * 1.5;
+  const telecom = (u.grid + u.voice) * 1.3;
+  const bill =
+    base +
+    telecom +
+    (f.settings.overages ? Math.min(over, f.settings.limit ?? 0) : 0);
+  const spend = u.grid + u.voice + u.cost + u.other;
+  return {
+    base,
+    telecom,
+    allowed,
+    over,
+    bill,
+    spend,
+    margin: (bill - spend) / bill,
+  };
+}
+export function permitted(item: Item, m: Member) {
+  return m.role !== "Agent" || !item.owner || item.owner === m.id;
+}
+export function transition(d: Desk, p: Input, now: string, id: string) {
+  const me = d.members.find((m) => m.id === d.me && m.active);
+  check(me && me.role !== "Observer", "Read-only access.");
+  const manager = me.role === "Manager",
+    tier = level(d.firm, now);
+  const old = d.items.find((x) => x.id === p.id);
+  const create = p.op === "new";
+  check(
+    create || (old && permitted(old, me) && old.revision === Number(p.rev)),
+    "Record changed or unavailable. Refresh before trying again.",
+  );
+  const item: Item =
+    old && !create
+      ? structuredClone(old)
+      : {
+          id,
+          name: "",
+          email: "",
+          phone: "",
+          owner: me.id,
+          stage: "New",
+          source: "Direct",
+          answers: {},
+          tasks: [],
+          dnc: false,
+          value: 0,
+          created: now,
+          updated: now,
+          revision: 0,
+        };
+  const e: Entry = {
+    id,
+    item: item.id,
+    actor: me.id,
+    at: now,
+    kind: "",
+    detail: {},
+  };
+  function task(title: string, at: string, kind: string) {
+    check(!item.dnc, "Contact is marked do not contact.");
+    check(Number.isFinite(Date.parse(at)), "Choose a date and time.");
+    check(item.tasks.length < 250, "Task limit reached.");
+    item.tasks.push({
+      id,
+      at: new Date(at).toISOString(),
+      kind,
+      title,
+      done: false,
+    });
+  }
+  switch (p.op) {
+    case "new":
+    case "edit": {
+      item.name = val(p.name, 100, true);
+      item.email = val(p.email ?? "", 190).toLowerCase();
+      item.phone = val(p.phone ?? "", 32);
+      check(item.email || item.phone, "Enter a phone number or email.");
+      check(
+        !item.phone ||
+          (/^[+()\d .-]+$/.test(item.phone) &&
+            item.phone.replace(/\D/g, "").length >= 7),
+        "Check phone number.",
+      );
+      check(
+        !item.email || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(item.email),
+        "Check email.",
+      );
+      item.source = val(p.source ?? "Direct", 80, true);
+      item.value = number(p.value || "0");
+      const norm = (s: string) =>
+        s.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
+      check(
+        !d.items.some(
+          (x) =>
+            x.id !== item.id &&
+            ((item.phone && norm(x.phone) === norm(item.phone)) ||
+              (item.email && item.email === x.email)),
+        ),
+        "A record already uses that phone or email. Review existing contacts.",
+      );
+      const owner = p.owner ?? me.id;
+      check(
+        manager || owner === d.me,
+        "Assign this record to yourself or ask a manager.",
+      );
+      check(
+        !owner ||
+          d.members.some(
+            (x) => x.active && x.id === owner && x.role !== "Observer",
+          ),
+        "Select an active assignee.",
+      );
+      check(
+        !item.active || owner === item.owner,
+        "Finish the interaction before reassignment.",
+      );
+      item.owner = owner;
+      e.kind = create ? "Contact created" : "Contact updated";
+      break;
+    }
+    case "claim":
+      check(!item.owner, "Already assigned.");
+      item.owner = me.id;
+      e.kind = "Claimed";
+      break;
+    case "stage":
+      check(!item.dnc, "Contact is closed.");
+      e.detail = { from: item.stage, to: option(p.stage, stages) };
+      item.stage = p.stage!;
+      e.kind = "Stage changed";
+      break;
+    case "intake": {
+      const qs = d.firm.settings.questions ?? templates[d.firm.vertical]!;
+      check(
+        p.template === JSON.stringify(qs),
+        "Template changed. Refresh first.",
+      );
+      qs.forEach((q, i) => {
+        item.answers[q] = val(p["q" + i] ?? "", 1000);
+      });
+      e.kind = "Intake saved";
+      break;
+    }
+    case "note":
+      e.kind = "Note";
+      e.detail.note = val(p.note, 4000, true);
+      break;
+    case "task": {
+      const kind = option(p.kind, ["Callback", "Appointment", "Task"]);
+      e.detail.title = val(p.title, 140, true);
+      task(e.detail.title, p.at!, kind);
+      e.kind = kind + " scheduled";
+      if (kind === "Appointment") item.stage = "Booked";
+      break;
+    }
+    case "done": {
+      const t = item.tasks.find((x) => x.id === p.task && !x.done);
+      check(t, "Already completed.");
+      t.done = true;
+      e.kind = "Completed";
+      e.detail.title = t.title;
+      break;
+    }
+    case "start":
+      check(
+        !item.active && !d.items.some((x) => x.active?.by === me.id),
+        "Finish the current interaction first.",
+      );
+      check(
+        !item.dnc && (!item.owner || item.owner === me.id),
+        "Only the assigned agent can start an interaction.",
+      );
+      item.owner = me.id;
+      item.active = {
+        by: me.id,
+        at: now,
+        direction: option(p.direction, ["Inbound", "Outbound"]),
+      };
+      e.kind = "Manual session started";
+      break;
+    case "cancel":
+      check(
+        item.active && (manager || item.active.by === me.id),
+        "No active session.",
+      );
+      delete item.active;
+      e.kind = "Session canceled";
+      break;
+    case "call": {
+      check(
+        !item.dnc &&
+          (!item.active || item.active.by === me.id) &&
+          (!item.owner || item.owner === me.id),
+        "Only the assigned user can log this call.",
+      );
+      item.owner = me.id;
+      const outcome = option(p.outcome, outcomes);
+      const seconds = item.active
+        ? Math.round((Date.parse(now) - Date.parse(item.active.at)) / 1000)
+        : Math.round(number(p.minutes, 1440) * 60);
+      e.detail = {
+        seconds,
+        direction:
+          item.active?.direction ??
+          option(p.direction, ["Inbound", "Outbound"]),
+        outcome,
+        note: val(p.note ?? "", 4000),
+      };
+      delete item.active;
+      e.kind = "Call logged";
+      if (outcome === "Do not contact") {
+        item.dnc = true;
+        item.stage = "Closed";
+        item.tasks.forEach((t) => (t.done = true));
+      } else if (outcome === "Needs review") item.stage = "In review";
+      else if (
+        outcome === "Appointment booked" ||
+        outcome === "Callback requested"
+      ) {
+        task(
+          outcome,
+          p.at!,
+          outcome === "Appointment booked" ? "Appointment" : "Callback",
+        );
+        if (outcome === "Appointment booked") item.stage = "Booked";
+      } else if (["No answer", "Voicemail"].includes(outcome)) {
+        if (
+          tier > 0 &&
+          d.firm.settings.follow &&
+          !item.tasks.some((t) => !t.done && t.kind === "Callback")
+        )
+          task(
+            "Follow up after " + outcome.toLowerCase(),
+            new Date(
+              Date.parse(now) + d.firm.settings.follow * 3600000,
+            ).toISOString(),
+            "Callback",
+          );
+      } else if (item.stage === "New") item.stage = "Contacted";
+      break;
+    }
+    case "qa":
+      check(
+        manager &&
+          tier === 2 &&
+          d.events.some(
+            (x) =>
+              x.id === p.call && x.item === item.id && x.kind === "Call logged",
+          ),
+        "Enterprise manager access required.",
+      );
+      e.kind = "Quality review";
+      e.detail = {
+        score: number(p.score, 100),
+        note: val(p.note, 1000, true),
+        call: p.call,
+      };
+      break;
+    default:
+      throw new Issue("Unsupported action.");
+  }
+  item.updated = now;
+  item.revision++;
+  return { item, e };
+}
+
+export function usagePosting(
+  f: Firm,
+  u: Usage,
+  posted: number,
+  before: number,
+  threshold: number,
+) {
+  const est = estimate(f, u);
+  const delta = posted - Math.round((est.bill - est.base) * 100);
+  return { delta, crossed: before >= threshold && before + delta < threshold };
+}

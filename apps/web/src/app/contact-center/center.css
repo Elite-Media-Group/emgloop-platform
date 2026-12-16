@@ -1,0 +1,535 @@
+.center-app {
+  --ink: #112844;
+  --border: #dce5ed;
+  --blue: #145eca;
+  --muted: #566b83;
+  display: grid;
+  grid-template-columns: 228px minmax(0, 1fr);
+  background: #f3f7fa;
+  min-height: 100dvh;
+  color: var(--ink);
+  font:
+    14px/1.5 Inter,
+    system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.center-app * {
+  box-sizing: border-box;
+  min-width: 0;
+}
+.center-app aside {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  background: linear-gradient(160deg, #132e50, #0a1c32 80%);
+  color: white;
+  height: 100dvh;
+  overflow: auto;
+  position: sticky;
+  top: 0;
+  padding: 23px 15px;
+}
+.center-app .brand,
+.center-app button,
+.center-app .row,
+.center-app .spread,
+.center-app header,
+.center-app .line,
+.center-app .tabs {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.center-app .brand {
+  font-size: 25px;
+  letter-spacing: -1px;
+  font-weight: 750;
+  padding-left: 9px;
+}
+.center-app .company {
+  padding: 14px;
+  background: #ffffff0c;
+  border: 1px solid #ffffff1e;
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.center-app .company span,
+.center-app aside small {
+  display: block;
+  color: #9fbad8;
+  font-size: 12px;
+}
+.center-app nav,
+.center-app .foot {
+  display: grid;
+  gap: 4px;
+}
+.center-app .foot {
+  margin-top: auto;
+  gap: 14px;
+  padding: 10px;
+  color: #d3e4f8;
+  font-size: 13px;
+}
+.center-app main {
+  width: 100%;
+  margin: 0 auto;
+  max-width: 1560px;
+  padding: 26px clamp(18px, 3vw, 56px) 64px;
+}
+.center-app fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.center-app button,
+.center-app a {
+  font: 600 13px/1.4 inherit;
+  color: var(--blue);
+  cursor: pointer;
+  text-decoration: none;
+}
+.center-app button {
+  font: 600 13px/1.4 system-ui;
+  background: white;
+  border: 1px solid var(--border);
+  padding: 9px 14px;
+  border-radius: 9px;
+  justify-content: center;
+  transition: background 0.15s;
+}
+.center-app button:hover,
+.center-app .tabs .on {
+  background: #e5efff;
+  color: #1049a2;
+}
+.center-app button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.center-app button.primary,
+.center-app .hero a {
+  background: var(--blue);
+  border-color: transparent;
+  color: white;
+  box-shadow: 0 2px 4px #00387522;
+}
+.center-app .primary:hover {
+  background: #0e4ea9;
+}
+.center-app .text,
+.center-app .contact {
+  background: transparent;
+  border: 0;
+  text-align: left;
+  padding: 4px 0;
+  justify-content: start;
+}
+.center-app .contact {
+  color: var(--ink);
+  flex-wrap: nowrap;
+}
+.center-app aside button,
+.center-app aside a {
+  width: 100%;
+  background: transparent;
+  justify-content: start;
+  color: #c1d4ed;
+  border: 0;
+  gap: 13px;
+  padding: 10px 13px;
+}
+.center-app aside button.selected,
+.center-app aside button:hover {
+  background: #234566;
+  color: white;
+}
+.center-app .selected svg {
+  color: #66ebd2;
+}
+.center-app header,
+.center-app .spread {
+  justify-content: space-between;
+}
+.center-app header {
+  margin: 26px 0 22px;
+}
+.center-app h1,
+.center-app h2,
+.center-app h3,
+.center-app p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.center-app h1 {
+  font-size: clamp(25px, 2.5vw, 36px);
+  letter-spacing: -0.045em;
+  font-weight: 720;
+  line-height: 1.25;
+}
+.center-app h2 {
+  font-size: 18px;
+  letter-spacing: -0.025em;
+  font-weight: 700;
+}
+.center-app h3 {
+  font-size: 15px;
+  margin: 14px 0;
+}
+.center-app p,
+.center-app .muted {
+  color: var(--muted);
+  margin: 9px 0 14px;
+}
+.center-app header p {
+  margin: 4px 0 0;
+}
+.center-app small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 450;
+}
+.center-app .strip {
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  font-weight: 650;
+  color: var(--muted);
+  margin-bottom: 12px;
+}
+.center-app .stats,
+.center-app .split,
+.center-app .fields {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
+}
+.center-app .split {
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 20px;
+}
+.center-app section,
+.center-app .stats > div,
+.center-app dialog,
+.center-app .cc-login {
+  border: 1px solid var(--border);
+  background: white;
+  color: var(--ink);
+  border-radius: 16px;
+  padding: 22px;
+  margin-bottom: 20px;
+  box-shadow: 0 3px 9px #152c4805;
+  overflow-wrap: anywhere;
+}
+.center-app .stats > div {
+  padding: 18px 20px;
+}
+.center-app .stats strong {
+  display: block;
+  font-size: clamp(22px, 2vw, 31px);
+  letter-spacing: -0.04em;
+  margin: 5px 0;
+}
+.center-app .stats span {
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.center-app .stats > div:first-child {
+  background: linear-gradient(110deg, #11375e, #175675);
+  color: white;
+  border: 0;
+}
+.center-app .stats > div:first-child :is(small, span) {
+  color: #c2edf1;
+}
+.center-app .line {
+  padding: 14px 0;
+  border-bottom: 1px solid #e9eff5;
+  font-size: 13px;
+}
+.center-app .line:last-child {
+  border: 0;
+  padding-bottom: 0;
+}
+.center-app i {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  background: #e2edff;
+  color: #2358a3;
+  font: 700 12px system-ui;
+  border-radius: 50%;
+  width: 35px;
+  height: 35px;
+}
+.center-app .grow {
+  flex: 1 1 120px;
+}
+.center-app .pill {
+  display: inline-block;
+  font-size: 12px;
+  background: #ddf7ef;
+  color: #066653;
+  padding: 4px 10px;
+  border-radius: 20px;
+  font-weight: 600;
+}
+.center-app .warn,
+.center-app .note,
+.center-app .late,
+.center-app [role="alert"] {
+  color: #8b4b0b;
+  background: #fff2dc;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  margin: 8px 0;
+}
+.center-app .note {
+  color: #164da2;
+  background: #e7f1ff;
+}
+.center-app .trend {
+  height: 184px;
+  display: flex;
+  gap: 9px;
+  justify-content: space-evenly;
+  align-items: end;
+}
+.center-app .trend > div {
+  text-align: center;
+  flex: 1;
+  font-size: 12px;
+}
+.center-app .trend span {
+  display: block;
+  margin: 6px auto;
+  background: linear-gradient(#36cdbb, #1688ac);
+  max-width: 38px;
+  border-radius: 6px 6px 2px 2px;
+}
+.center-app .trend > div:last-child span {
+  background: #215ed3;
+}
+.center-app .hero,
+.center-app.login aside {
+  background:
+    repeating-radial-gradient(
+      circle at 88% 120%,
+      transparent 0 20px,
+      #8cfff322 21px 22px
+    ),
+    linear-gradient(112deg, #102949 25%, #134177 70%, #147a87);
+  color: white;
+}
+.center-app .hero {
+  padding: 30px;
+  border-radius: 18px;
+  margin-bottom: 20px;
+}
+.center-app .hero h2 {
+  font-size: 25px;
+  margin: 9px 0;
+}
+.center-app .hero small,
+.center-app .intro small {
+  letter-spacing: 0.15em;
+  color: #7ce5d2;
+  font-weight: bold;
+}
+.center-app .hero p {
+  color: #d9e9ff;
+  max-width: 470px;
+}
+.center-app .hero a {
+  display: inline-block;
+  background: white;
+  color: #103974;
+  padding: 10px 17px;
+  border-radius: 9px;
+  font-weight: 650;
+}
+.center-app input:not([type="checkbox"]),
+.center-app textarea,
+.center-app select {
+  font: 400 14px/1.4 system-ui;
+  color: var(--ink);
+  border: 1px solid #ccd8e5;
+  background: white;
+  padding: 10px 12px;
+  border-radius: 8px;
+  max-width: 100%;
+}
+.center-app label {
+  display: block;
+  font-weight: 600;
+  font-size: 13px;
+  margin: 13px 0;
+}
+.center-app label input:not([type="checkbox"]),
+.center-app label select,
+.center-app textarea {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+}
+.center-app textarea {
+  min-height: 104px;
+  margin-bottom: 12px;
+}
+.center-app .fields {
+  gap: 0 14px;
+}
+.center-app :focus-visible {
+  outline: 3px solid #4da6ee;
+  outline-offset: 2px;
+}
+.center-app .search,
+.center-app .tabs {
+  margin: 16px 0;
+}
+.center-app .search input {
+  flex: 1;
+}
+.center-app .scroll,
+.center-app .board {
+  overflow: auto;
+}
+.center-app .board {
+  display: flex;
+  gap: 14px;
+}
+.center-app .board > div {
+  flex: none;
+  width: 250px;
+  padding: 0 10px;
+  background: #e6edf4;
+  border-radius: 14px;
+}
+.center-app .board section {
+  padding: 14px;
+  margin-bottom: 10px;
+}
+.center-app table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.center-app td,
+.center-app th {
+  padding: 13px 10px;
+  border-bottom: 1px solid #edf1f6;
+}
+.center-app th {
+  color: var(--muted);
+  background: #f6f9fc;
+}
+.center-app dialog {
+  margin: auto;
+  width: min(570px, 94vw);
+  max-height: 90dvh;
+  box-shadow: 0 18px 80px #001d4030;
+}
+.center-app dialog::backdrop {
+  background: #071e3988;
+  backdrop-filter: blur(3px);
+}
+.center-app .empty {
+  padding: 24px;
+  text-align: center;
+}
+.center-app.login {
+  grid-template-columns: 45% 1fr;
+  background: white;
+}
+.center-app.login aside {
+  padding: 10%;
+}
+.center-app .intro {
+  margin: auto 0;
+}
+.center-app .intro h1 {
+  font-size: clamp(35px, 4vw, 72px);
+  margin: 15px 0;
+}
+.center-app.login main {
+  display: grid;
+  place-items: center;
+}
+.center-app .cc-login {
+  border: 0;
+  box-shadow: none;
+  width: min(460px, 100%);
+}
+.center-app .cc-login button {
+  width: 100%;
+  margin: 24px 0;
+  padding: 14px;
+}
+@media (max-width: 1000px) {
+  .center-app .split {
+    grid-template-columns: 100%;
+  }
+  .center-app .stats {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 800px) {
+  .center-app,
+  .center-app.login {
+    display: block;
+  }
+  .center-app aside,
+  .center-app.login aside {
+    position: static;
+    height: auto;
+    padding: 12px 16px;
+    gap: 10px;
+    display: grid;
+    grid-template-columns: auto 1fr;
+  }
+  .center-app .company,
+  .center-app .intro,
+  .center-app .foot .row {
+    display: none;
+  }
+  .center-app nav {
+    display: flex;
+    overflow: auto;
+    grid-row: 2;
+    grid-column: 1/-1;
+  }
+  .center-app nav button {
+    flex: none;
+    width: auto;
+    flex-wrap: nowrap;
+  }
+  .center-app .foot {
+    justify-self: end;
+    padding: 0;
+  }
+  .center-app section,
+  .center-app .stats > div {
+    padding: 15px;
+  }
+  .center-app .stats {
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .center-app .stats > div {
+    margin: 0;
+  }
+  .center-app main {
+    padding: 16px;
+  }
+  .center-app .trend small {
+    font-size: 10px;
+  }
+}
