@@ -1,4 +1,4 @@
-/* EMG Loop SDK - emg-loop.js v1.1.0. First-party website intelligence for EMG properties.
+/* EMG Loop SDK - emg-loop.js v1.2.0. First-party website intelligence for EMG properties.
  * Dependency-free browser tracker. It records an anonymous visit -- pages, scroll depth, meaningful clicks,
  * form starts/submits, ZIP searches, appointment requests, chat/planner activity -- batches the events and POSTs
  * them to the EMG Loop website webhook with retry and an offline queue. Not session replay: no DOM, no mouse
@@ -135,12 +135,46 @@
     try { return document.referrer ? new URL(document.referrer).origin : undefined; } catch (e) { return undefined; }
   }
 
+  // Only an EMG route label leaves this browser. Unknown numbers stay generic.
+  function callRoute(href) {
+    var digits = href.slice(4).split(/[;?]/)[0].replace(/[\s().+-]/g, '').replace(/^1(?=\d{10}$)/, '');
+    if (!/^\d{10}$/.test(digits)) return;
+    var hash = 2166136261;
+    for (var i = 0; i < digits.length; i++) hash = Math.imul(hash ^ digits.charCodeAt(i), 16777619) >>> 0;
+    var routes = {
+      "9q0efr": "kitchen",
+      "1molb2p": "bath",
+      "11ij0ye": "ssdi",
+      "1qhfh23": "fe-ctv",
+      "znmk30": "medicare",
+      "1eoo90s": "hvac",
+      "165tmqv": "roofing",
+      "127lecg": "plumbing",
+      "c1kcrc": "siding",
+      "1b5o6r1": "auto-ins",
+      "1wbm06a": "flooring",
+      "1msqmeq": "gutters",
+      "1063l80": "fe-static",
+      "u2aa82": "electrical",
+      "1opru83": "windows",
+      "1yei6db": "appliances",
+      "1ndzlzv": "pest-control",
+      "153ofkz": "home-security",
+      "4r39e3": "water-damage",
+      "ihjg6u": "aca",
+      "95e6tn": "home-ins"
+    };
+    return routes[hash.toString(36)];
+  }
+
   function baseFields() {
     return {
       property: config.property,
       visitorId: visitorId,
       sessionId: sessionId,
       page: location.pathname,
+      deviceClass: /ipad|tablet/i.test(navigator.userAgent || '') ? 'tablet' : /mobile|android/i.test(navigator.userAgent || '') ? 'mobile' : navigator.userAgent ? 'desktop' : undefined,
+      marketingId: /^[a-z][a-z0-9_-]{0,39}$/i.test(param('utm_id') || '') && !/\d{7}/.test(param('utm_id')) ? param('utm_id') : undefined,
       title: bound(document.title, 120),
       referrer: referrerOrigin(),
       source: (param('utm_source') || param('gclid')) ? (param('utm_source') || 'paid') : undefined,
@@ -283,7 +317,7 @@
       var href = (el.tagName === 'A' && el.getAttribute('href')) || '';
       if (href) {
         var lower = href.toLowerCase();
-        if (lower.indexOf('tel:') === 0) { track('phone_click', { cta: label, elementType: 'phone' }); return; }
+        if (lower.indexOf('tel:') === 0) { track('phone_click', { cta: label, elementType: 'phone', callRoute: callRoute(href) }); flush(true); return; }
         if (lower.indexOf('mailto:') === 0) { track('email_click', { cta: label, elementType: 'email' }); return; }
         var u = parseHref(href);
         if (u && (u.protocol === 'http:' || u.protocol === 'https:')) {
@@ -339,7 +373,7 @@
   window.addEventListener('online', function () { flush(); });
 
   window.emgLoop = {
-    version: '1.1.0',
+    version: '1.2.0',
     config: { property: config.property, endpoint: config.endpoint, ingestKey: config.ingestKey },
     track: function (event, props) { track(String(event || 'custom'), {}); },
     flush: function () { flush(); },

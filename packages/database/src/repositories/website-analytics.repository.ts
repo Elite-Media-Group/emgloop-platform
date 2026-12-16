@@ -150,6 +150,85 @@ export class WebsiteAnalyticsRepository {
     private readonly scanLimit: number = WEBSITE_RANKING_SCAN_LIMIT,
   ) {}
 
+  // Read-only inference. Never mutate a call or use a browser claim for billing.
+  async getCallAttribution(organizationId: string, start: Date, end: Date) {
+    return this.prisma.$queryRaw<Array<{
+      t: Date; route: string; status: string; called: boolean; clicked: boolean;
+      billable: boolean | null; cents: number | null; site: string | null; page: string | null;
+      device: string | null; landing: string | null; acquisition: string | null; medium: string | null;
+      tag: string | null; pages: string | null; seconds: number | null;
+    }>>`
+      WITH routes(did,route) AS (VALUES
+        ('9256937674','kitchen'),
+        ('4343319519','bath'),
+        ('2625004235','ssdi'),
+        ('8333190892','fe-ctv'),
+        ('3185911256','medicare'),
+        ('8554484993','hvac'),
+        ('8666105336','roofing'),
+        ('8339150851','plumbing'),
+        ('8669616289','siding'),
+        ('8445781955','auto-ins'),
+        ('6624394397','flooring'),
+        ('6812611914','gutters'),
+        ('8336915024','fe-static'),
+        ('6513497253','electrical'),
+        ('9013255030','windows'),
+        ('3852637208','appliances'),
+        ('8882094812','pest-control'),
+        ('8667537189','home-security'),
+        ('8669942842','water-damage'),
+        ('8333840853','aca'),
+        ('8666701464','home-ins')
+      ), web AS MATERIALIZED (
+        SELECT id, "occurredAt" t, "eventType" kind, payload p,
+          payload->>'property' site, payload->>'sessionId' sid
+        FROM integration_events WHERE provider='website' AND "organizationId"=${organizationId}
+          AND "occurredAt" BETWEEN ${start}::timestamp - interval '24 hours' AND ${end}::timestamp
+          AND "eventType" IN ('web.phone_click','web.page_view','web.session_start')
+      ), clicks AS (
+        SELECT *,p->>'callRoute' route FROM web WHERE kind='web.phone_click'
+          AND t >= ${start}::timestamp - interval '2 minutes'
+      ), calls AS (
+        SELECT m.id,m."sourceOccurredAt" t,r.route,m.billable,m."revenueCents" cents
+        FROM marketplace_calls m JOIN integration_events e ON e."organizationId"=m."organizationId"
+          AND e.provider='callgrid' AND e."externalId"=m."externalId"
+        JOIN routes r ON right(regexp_replace(e.payload->>'SourceNumber','[^0-9]','','g'),10)=r.did
+        WHERE m."organizationId"=${organizationId} AND m.provider='callgrid'
+          AND m."sourceOccurredAt" BETWEEN ${start}::timestamp - interval '2 minutes' AND ${end}::timestamp
+      ), candidates AS (
+        SELECT c.id cid,k.id kid,count(*) OVER(PARTITION BY c.id) nc,count(*) OVER(PARTITION BY k.id) nk
+        FROM calls c JOIN clicks k ON c.route=k.route AND c.t BETWEEN k.t AND k.t+interval '2 minutes'
+      ), pairs AS (
+        SELECT cid,kid FROM candidates WHERE nc=1 AND nk=1
+      ), journeys AS MATERIALIZED (
+        SELECT w.* FROM web w JOIN (SELECT DISTINCT site,sid FROM clicks) s USING(site,sid)
+      ), facts AS (
+        SELECT coalesce(c.t,k.t) t,coalesce(c.route,k.route,'unmapped') route,
+          CASE WHEN c.id IS NOT NULL AND k.id IS NOT NULL THEN 'Likely'
+            WHEN c.id IS NOT NULL AND EXISTS(SELECT 1 FROM candidates WHERE cid=c.id) THEN 'Ambiguous'
+            WHEN c.id IS NOT NULL THEN 'Unmatched'
+            WHEN EXISTS(SELECT 1 FROM candidates WHERE kid=k.id) THEN 'Contested click'
+            WHEN k.t > ${end}::timestamp - interval '2 minutes' THEN 'Pending'
+            ELSE 'Click only' END status,
+          c.id IS NOT NULL AS called,k.id IS NOT NULL AS clicked,c.billable,c.cents,
+          k.site,k.p->>'page' page,k.p->>'deviceClass' device,
+          coalesce(j.first->>'page',k.p->>'page') landing,
+          coalesce(j.first->>'source',j.first->>'referrerHost',k.p->>'source') acquisition,
+          j.first->>'medium' medium,j.first->>'marketingId' tag,j.pages,
+          extract(epoch from k.t-j.began)::int seconds
+        FROM calls c FULL JOIN pairs b ON c.id=b.cid FULL JOIN clicks k ON k.id=b.kid
+        LEFT JOIN LATERAL (
+          SELECT (array_agg(w.p ORDER BY w.t,w.id))[1] first,min(w.t) began,
+            string_agg(w.p->>'page',' → ' ORDER BY w.t,w.id) FILTER(WHERE kind='web.page_view') pages
+          FROM journeys w WHERE w.site=k.site AND w.sid=k.sid AND w.t BETWEEN k.t-interval '24 hours' AND k.t
+        ) j ON true
+        WHERE coalesce(c.t,k.t)>=${start}::timestamp
+      )
+      SELECT * FROM facts ORDER BY t DESC LIMIT 5001
+    `;
+  }
+
   async getWebsiteAnalytics(
     organizationId: string,
     start: Date,

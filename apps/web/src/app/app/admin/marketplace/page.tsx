@@ -85,6 +85,7 @@ export default async function CallGridOverviewPage({ searchParams }: { searchPar
 
   return (
     <CommandShell ctx={ctx} active="overview" path={BASE} executive={executive}>
+      <Link href="/app/admin/marketplace/attribution">Website call attribution →</Link>
       <OrganizationReadingSection domain="CALLGRID" title="CallGrid reading" />
       <div className="cgx-grid">
         <Card title="Call volume" action={{ label: "Money", href: withQuery(`${BASE}/money`, query) }}>

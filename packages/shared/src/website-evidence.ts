@@ -277,6 +277,7 @@ export const WEBSITE_CLICK_ELEMENT_TYPES = ['link', 'button', 'submit', 'cta', '
  * sends that is not here is dropped, including every key added in the future.
  */
 export const WEBSITE_TELEMETRY_ATTRIBUTES = [
+  'callRoute', 'deviceClass', 'marketingId',
   'property',
   'page',
   'title',
@@ -316,6 +317,12 @@ export function minimizeWebsiteEvent(data: Record<string, unknown>, property: st
   const set = (k: WebsiteTelemetryAttribute, v: string | number | null) => {
     if (v !== null) out[k] = v;
   };
+  const route = data['callRoute'];
+  if (typeof route === 'string' && ["kitchen","bath","ssdi","fe-ctv","medicare","hvac","roofing","plumbing","siding","auto-ins","flooring","gutters","fe-static","electrical","windows","appliances","pest-control","home-security","water-damage","aca","home-ins"].includes(route)) out.callRoute = route;
+  const device = data['deviceClass'];
+  if (typeof device === 'string' && ['desktop','mobile','tablet','unknown'].includes(device)) out.deviceClass = device;
+  const tag = data['marketingId'];
+  if (typeof tag === 'string' && /^[a-z][a-z0-9_-]{0,39}$/i.test(tag) && !/\d{7}/.test(tag)) set('marketingId', label(tag, 40));
   set('page', normalizePagePath(pick(data, ['page', 'path', 'page_path', 'url', 'page_url'])));
   set('title', label(pick(data, ['title', 'page_title']), 120));
   // A browser sends `referrer` (a URL, reduced to its host); a stored, already-minimized event carries `referrerHost`
