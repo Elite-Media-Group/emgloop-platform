@@ -14,6 +14,7 @@ export function destination(
   if (
     !row ||
     row.active ||
+    row.archived ||
     row.dnc ||
     row.revision !== revision ||
     (row.owner && row.owner !== agent)

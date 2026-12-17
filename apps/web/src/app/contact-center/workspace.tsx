@@ -137,7 +137,7 @@ export default function Workspace({
     write = me.role !== "Observer",
     f = d.firm,
     tier = level(f, time);
-  const items = d.items,
+  const items = d.items.filter((x) => !x.archived),
     members = d.members,
     events = d.events,
     person = (v: string) =>
@@ -263,7 +263,7 @@ export default function Workspace({
           key = item.id;
           D({
             ...d,
-            items: [item, ...items.filter((x) => x.id !== item.id)],
+            items: [item, ...d.items.filter((x) => x.id !== item.id)],
             events: [e, ...events],
           });
         }
@@ -286,7 +286,19 @@ export default function Workspace({
         N(d.practice ? "Saved in practice only." : "Intake saved to CRM.");
         return true;
       }
-      if (key && p.op === "new") I(key);
+      if (p.op === "archive" || p.op === "restore") {
+        go("Contacts");
+        N(
+          p.op === "archive"
+            ? "Contact removed. Restore it under Archived contacts."
+            : "Contact restored.",
+        );
+        return true;
+      }
+      if (key && p.op === "new") {
+        go("Contacts");
+        I(key);
+      }
       if (["call", "new", "note", "qa", "task", "intake"].includes(p.op!))
         T("Timeline");
       N(d.practice ? "Updated in practice only." : "Saved.");
@@ -532,6 +544,23 @@ export default function Workspace({
           title={x.name}
           description={[x.phone, x.email, x.source].filter(Boolean).join(" · ")}
         >
+          {manager && (
+            <button
+              disabled={!!x.active || !!session}
+              onClick={() => {
+                if (
+                  window.confirm(
+                    "Remove " +
+                      x.name +
+                      " from active contacts? This hides the contact and pauses follow-ups until restored. Call and intake history will be kept.",
+                  )
+                )
+                  void send({ op: "archive" }, x);
+              }}
+            >
+              Remove contact
+            </button>
+          )}
           {edit && <button onClick={() => show("Edit contact")}>Edit</button>}
           {self && !x.dnc && !x.active && (
             <>
@@ -822,7 +851,7 @@ export default function Workspace({
                   return;
                 await signOut();
                 clearDraft();
-                location.replace("/contact-center");
+                location.replace(location.pathname);
               }}
             >
               Sign out
@@ -972,7 +1001,7 @@ export default function Workspace({
                     className="primary"
                     onClick={() => show("New contact")}
                   >
-                    + New contact
+                    + Add contact
                   </button>
                 )}
             </Heading>
@@ -1016,6 +1045,26 @@ export default function Workspace({
               </>
             )}
             {["Contacts", "Queue"].includes(page) && table()}
+            {page === "Contacts" && manager && (
+              <section>
+                <details>
+                  <summary>
+                    Archived contacts (
+                    {d.items.filter((x) => x.archived).length})
+                  </summary>
+                  {d.items
+                    .filter((x) => x.archived)
+                    .map((x) => (
+                      <p className="row" key={x.id}>
+                        {x.name} · {x.phone || x.email}
+                        <button onClick={() => send({ op: "restore" }, x)}>
+                          Restore
+                        </button>
+                      </p>
+                    ))}
+                </details>
+              </section>
+            )}
             {page === "Pipeline" && (
               <>
                 {toolbar}
