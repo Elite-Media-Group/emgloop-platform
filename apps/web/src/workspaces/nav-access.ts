@@ -1,5 +1,5 @@
 import 'server-only';
-import { repositories } from '@emgloop/database';
+import { prisma, repositories } from '@emgloop/database';
 import type { AuthSession } from '../auth/auth';
 import { LOOP_NAV, visibleNav, type NavGroup, type NavItem } from './config';
 import { resolveWorkspaceRole } from './role-router';
@@ -25,8 +25,11 @@ export async function navFor(session: AuthSession): Promise<NavGroup[]> {
   const answers = await repositories.iam.canEach(session.organizationId, session.userId, checks);
   const granted = new Map(checks.map((check, i) => [key(check), answers[i] === true] as const));
 
+
+  const emgAdmin = session.organizationId === 'demo-org-0001' && ['OWNER','ADMIN'].includes(session.systemRole) && resolveWorkspaceRole(session)==='ADMIN' && granted.get('intelligence:view')===true;
+  const books = emgAdmin ? await prisma.$queryRaw<{ok:boolean}[]>`SELECT true AS ok FROM loop_books.account WHERE org=${session.organizationId} AND owner_id=${session.userId}`.catch(() => []) : [];
   return visibleNav(LOOP_NAV.nav, {
     workspace: resolveWorkspaceRole(session),
-    permitted: (item) => (item.requires ? granted.get(key(item.requires)) === true : true),
+    permitted: (item) => (item.href !== "/app/admin/contact-center" || emgAdmin) && (item.href !== "/app/admin/accounting" || books.length > 0) && (item.requires ? granted.get(key(item.requires)) === true : true),
   });
 }

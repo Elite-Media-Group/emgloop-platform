@@ -1,4 +1,5 @@
 "use client";
+import { EmgLoopWordmark } from "../crm/_brand/Logos";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { type Member, type Input } from "./domain";
 import "./center.css";
@@ -64,7 +65,7 @@ export function Icon({ name }: { name: string }) {
 }
 export function Shell({
   children,
-  login,
+  embedded,
   nav = [],
   page = "",
   go,
@@ -75,7 +76,7 @@ export function Shell({
   top,
 }: {
   children: ReactNode;
-  login?: boolean;
+  embedded?: boolean;
   nav?: string[];
   page?: string;
   go?: (s: string) => void;
@@ -85,74 +86,62 @@ export function Shell({
   bottom?: ReactNode;
   top?: ReactNode;
 }) {
-  return (
-    <div className={"center-app" + (login ? " login" : "")}>
-      <aside>
-        <div className="brand">
-          <svg
-            width="34"
-            height="34"
-            viewBox="0 0 40 40"
-            fill="none"
-            strokeWidth="5"
-          >
-            <rect
-              x="5"
-              y="12"
-              width="29"
-              height="16"
-              rx="8"
-              transform="rotate(-42 20 20)"
-              stroke="#52dbba"
-            />
-            <rect
-              x="5"
-              y="12"
-              width="29"
-              height="16"
-              rx="8"
-              transform="rotate(42 20 20)"
-              stroke="#c3d6ff"
-            />
-          </svg>
-          Loop
-        </div>
-        {login ? (
-          <div className="intro">
-            <small>EMG CONTACT CENTER</small>
-            <h1>
-              Every conversation
-              <br />
-              in one place.
-            </h1>
+  if (embedded)
+    return (
+      <div className="center-app cc-in-loop">
+        {top}
+        <div className="spread cc-subnav">
+          <div className="tabs">
+            {nav.map((n) => (
+              <button
+                type="button"
+                key={n}
+                aria-pressed={page === n}
+                className={page === n ? "on" : ""}
+                onClick={() => go?.(n)}
+              >
+                {n}
+              </button>
+            ))}
           </div>
-        ) : (
-          <>
-            <div className="company">
-              <b>{title}</b>
-              <span>{role}</span>
-            </div>
-            <nav>
-              {nav.map((n) => (
-                <button
-                  key={n}
-                  className={n === page ? "selected" : ""}
-                  onClick={() => go?.(n)}
-                >
-                  <Icon name={n} />
-                  {n}
-                </button>
-              ))}
-            </nav>
-            <div className="foot">
-              {bottom}
-              <div className="row">
-                <i>{initials(user)}</i>
-                <b>{user}</b>
-              </div>
-            </div>
-          </>
-        )}
+          <div className="row">{bottom}</div>
+        </div>
+        {children}
+      </div>
+    );
+  return (
+    <div className="center-app">
+      <aside>
+        <a
+          href="/contact-center"
+          className="brand"
+          aria-label="EMG Loop client home"
+        >
+          <EmgLoopWordmark height={22} tone="onDark" />
+        </a>
+        <div className="company">
+          <b>{title}</b>
+          <span>{role}</span>
+        </div>
+        <nav>
+          {nav.map((n) => (
+            <button
+              key={n}
+              className={n === page ? "selected" : ""}
+              onClick={() => go?.(n)}
+            >
+              <Icon name={n} />
+              {n}
+            </button>
+          ))}
+        </nav>
+        <div className="foot">
+          {bottom}
+          <div className="row">
+            <i>{initials(user)}</i>
+            <b>{user}</b>
+          </div>
+        </div>
       </aside>
       <main>
         {top}

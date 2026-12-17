@@ -7,6 +7,7 @@
 import * as React from 'react';
 
 const PATHS: Record<string, React.ReactNode> = {
+  headset: (<><path d="M3 13v-2a9 9 0 0 1 18 0v6a4 4 0 0 1-4 4h-5" /><rect x="3" y="11" width="4" height="7" rx="2" /><rect x="17" y="11" width="4" height="7" rx="2" /></>),
   grid: (
     <>
       <rect x="3" y="3" width="7" height="7" rx="1.5" />

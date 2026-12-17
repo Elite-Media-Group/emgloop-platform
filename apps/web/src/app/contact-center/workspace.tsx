@@ -593,6 +593,7 @@ export default function Workspace({ initial }: { initial: Desk }) {
     record = newItem ? undefined : selected;
   return (
     <Shell
+      embedded={d.practice}
       title={f.settings.brand || f.name}
       user={me.name}
       role={me.role + " · " + plans[tier]}
@@ -612,7 +613,7 @@ export default function Workspace({ initial }: { initial: Desk }) {
       bottom={
         <>
           {d.practice ? (
-            <a href="/contact-center/admin">← Staff console</a>
+            <a href="/app/admin/contact-center">← Staff console</a>
           ) : (
             <button
               onClick={async () => {

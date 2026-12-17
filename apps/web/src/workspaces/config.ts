@@ -291,6 +291,8 @@ export const LOOP_NAV: ShellConfig = {
       items: [
         { href: '/app/admin/work', label: 'My Work', icon: 'check', workspace: 'ADMIN' },
         { href: '/app/employee/work', label: 'My Work', icon: 'check', workspace: 'EMPLOYEE' },
+        { href: '/app/admin/contact-center', label: 'Contact Center', icon: 'headset', requires: INTELLIGENCE_VIEW, workspace: 'ADMIN' },
+        { href: '/app/admin/accounting', label: 'Accounting', icon: 'revenue', requires: INTELLIGENCE_VIEW, workspace: 'ADMIN' },
         { href: '/app/admin/work/team', label: 'Team Work', icon: 'columns', workspace: 'ADMIN', folded: true },
         { href: '/app/admin/administration/work-types', label: 'Work Types', icon: 'flow', requires: SETTINGS_VIEW, workspace: 'ADMIN', folded: true },
       ],

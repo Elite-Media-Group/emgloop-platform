@@ -186,8 +186,7 @@ describe('Grouping', () => {
       ['Trend Intelligence', '/app/admin/trends'],
       ['Trend Intelligence', '/app/employee/trends'],
     ]);
-    // Accounting is its own domain surfaced contextually (C-01): no global entry while it is not built.
-    assert.equal(items.some((i) => /accounting/i.test(i.href + i.label)), false);
+
     assert.deepEqual(LOOP_NAV.nav.find((g) => g.label === 'Administration')!.items.map((i) => i.label), [
       'Team', 'Workspace', 'Settings', 'Objectives', 'Audit Log', 'AI Employees', 'Integration OS',
     ]);
@@ -285,6 +284,8 @@ describe('Grouping', () => {
     assert.deepEqual(work.items.map((i) => [i.label, i.href, i.workspace ?? null, Boolean(i.soon), Boolean(i.folded)]), [
       ['My Work', '/app/admin/work', 'ADMIN', false, false],
       ['My Work', '/app/employee/work', 'EMPLOYEE', false, false],
+      ['Contact Center', '/app/admin/contact-center', 'ADMIN', false, false],
+      ['Accounting', '/app/admin/accounting', 'ADMIN', false, false],
       ['Team Work', '/app/admin/work/team', 'ADMIN', false, true],
       ['Work Types', '/app/admin/administration/work-types', 'ADMIN', false, true],
     ]);
