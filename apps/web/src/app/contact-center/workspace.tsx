@@ -70,6 +70,7 @@ export default function Workspace({
         }
         begin({
           caller: draft.caller,
+          outbound: draft.outbound,
           key: draft.key,
           started: draft.started,
           ended: draft.ended || draft.updated,
@@ -534,9 +535,11 @@ export default function Workspace({
           {edit && <button onClick={() => show("Edit contact")}>Edit</button>}
           {self && !x.dnc && !x.active && (
             <>
-              <button onClick={() => show("Log call")}>Log call</button>
+              <button onClick={() => show("Log call")}>
+                Log completed call
+              </button>
               <button className="primary" onClick={() => show("Start session")}>
-                Start session
+                Start manual timer
               </button>
             </>
           )}
@@ -892,6 +895,11 @@ export default function Workspace({
     >
       {d.voicePilot && !d.practice && write && (
         <TestPhone
+          target={
+            self && selected && !selected.dnc && !selected.active && !session
+              ? selected
+              : undefined
+          }
           panelRef={setPhonePanel}
           items={items}
           begin={begin}
@@ -1541,7 +1549,7 @@ export default function Workspace({
                 </p>
                 <Field
                   name="direction"
-                  label="Direction"
+                  label="Timer direction · no dialing"
                   options={["Inbound", "Outbound"]}
                 />
               </>
@@ -1552,7 +1560,7 @@ export default function Workspace({
                   <>
                     <Field
                       name="direction"
-                      label="Direction"
+                      label="Completed call direction · no dialing"
                       options={["Inbound", "Outbound"]}
                     />
                     <Field

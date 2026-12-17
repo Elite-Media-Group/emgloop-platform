@@ -1,11 +1,17 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
 import type { Device, Call } from "@twilio/voice-sdk";
-import { registerTestPhone, ringingSource } from "./voice-actions";
+import { usPhone } from "./outbound";
+import {
+  startCallback,
+  registerTestPhone,
+  ringingSource,
+} from "./voice-actions";
 import type { Session } from "./agent-desk";
 import type { Item } from "./domain";
 const digits = (s: string) => s.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
 export default function TestPhone({
+  target,
   panelRef,
   items,
   open,
@@ -15,6 +21,7 @@ export default function TestPhone({
   visible,
   available,
 }: {
+  target?: Item;
   panelRef: (node: HTMLDivElement | null) => void;
   items: Item[];
   begin: (s: Session) => void;
@@ -34,6 +41,54 @@ export default function TestPhone({
   const call = useRef<Call | null>(null),
     device = useRef<Device | null>(null),
     version = useRef(0);
+  const requested = useRef<{ result: Promise<string>; item: Item } | null>(
+    null,
+  );
+  const [out, setOut] = useState<Item>();
+  const [pending, setPending] = useState(false);
+  async function dial(x: Item) {
+    if (
+      call.current ||
+      blocked.current ||
+      requested.current ||
+      state !== "Ready" ||
+      !available ||
+      !confirm(
+        "Call " +
+          x.name +
+          " at " +
+          x.phone +
+          " from the Loop test line? Carrier fees apply. Confirm permission to call.",
+      )
+    )
+      return;
+    setPending(true);
+    note("Connecting your browser. Confirm Dial cell when prompted.");
+    const request = {
+      item: x,
+      result: startCallback(x.id, x.revision)
+        .then((r) => {
+          if (r.sid) return r.sid;
+          note(r.error || "Call unavailable.");
+          return "";
+        })
+        .catch(() => {
+          note("Unable to start the call.");
+          return "";
+        }),
+    };
+    requested.current = request;
+    const sid = await request.result;
+    function reset() {
+      if (requested.current === request) {
+        requested.current = null;
+        setPending(false);
+        if (sid) note("Agent connection expired. The cell was not dialed.");
+      }
+    }
+    if (!sid) reset();
+    else window.setTimeout(reset, 23000);
+  }
   const blocked = useRef(false);
   useEffect(() => {
     blocked.current = wrapping;
@@ -43,6 +98,9 @@ export default function TestPhone({
     const old = device.current;
     device.current = null;
     call.current = null;
+    requested.current = null;
+    setPending(false);
+    setOut(undefined);
     old?.destroy();
   }
   function stop(reason = "") {
@@ -105,6 +163,9 @@ export default function TestPhone({
           return;
         }
         call.current = incoming;
+        const req = requested.current;
+        let outbound: Item | undefined;
+        setOut(undefined);
         setOrigin(null);
         void ringingSource(incoming.parameters.CallSid || "")
           .then((x) => {
@@ -112,12 +173,42 @@ export default function TestPhone({
           })
           .catch(() => {});
         from(incoming.parameters.From || "Unknown caller");
-        set("Ringing");
+        if (req) {
+          set("Checking");
+          void req.result.then((sid) => {
+            if (call.current !== incoming) return;
+            if (
+              sid &&
+              sid === incoming.parameters.CallSid &&
+              requested.current === req
+            ) {
+              outbound = req.item;
+              setOut(outbound);
+              from(outbound.phone);
+              requested.current = null;
+              setPending(false);
+            } else if (
+              digits(incoming.parameters.From || "") === "4433028681"
+            ) {
+              incoming.reject();
+              return;
+            }
+            set("Ringing");
+          });
+        } else if (digits(incoming.parameters.From || "") === "4433028681") {
+          incoming.reject();
+          call.current = null;
+          from("");
+          set("Ready");
+          note("Unrecognized callback declined.");
+          return;
+        } else set("Ringing");
         note("");
         let accepted = false;
         function end() {
           if (call.current !== incoming) return;
           call.current = null;
+          setOut(undefined);
           from("");
           mute(false);
           set("Ready");
@@ -131,7 +222,9 @@ export default function TestPhone({
             accepted = true;
             set("Connected");
             begin({
-              caller: incoming.parameters.From || "Unknown caller",
+              outbound: outbound?.id,
+              caller:
+                outbound?.phone || incoming.parameters.From || "Unknown caller",
               started: Date.now(),
               call: incoming,
               key: incoming.parameters.CallSid || crypto.randomUUID(),
@@ -156,7 +249,12 @@ export default function TestPhone({
     : [];
   const match = matches.length === 1 ? matches[0] : undefined;
   // Keep the device registered as the agent navigates. Only interrupt a different page for a live call.
-  if (!visible && !["Ringing", "Answering", "Connected"].includes(state))
+  if (
+    !visible &&
+    !target &&
+    !pending &&
+    !["Checking", "Ringing", "Answering", "Connected"].includes(state)
+  )
     return null;
   return (
     <section className={caller ? "cc-answer-controls" : ""}>
@@ -175,13 +273,30 @@ export default function TestPhone({
             : "Set your status to Available to receive test calls."}
         </p>
       )}
+      {target && state === "Ready" && (
+        <div className="row">
+          <button
+            className="primary"
+            disabled={pending || !available || !usPhone(target.phone)}
+            onClick={() => dial(target)}
+          >
+            Call contact
+          </button>
+          <small>
+            {usPhone(target.phone) || "Valid US number required"} · Approved
+            test cells only
+          </small>
+        </div>
+      )}
       {message && <p role="status">{message}</p>}
       {caller && (
         <p>
           <strong>
-            {origin
-              ? [origin.source, origin.firm_code, origin.campaign].join(" · ")
-              : "Source pending"}
+            {out
+              ? "Outbound · " + out.name
+              : origin
+                ? [origin.source, origin.firm_code, origin.campaign].join(" · ")
+                : "Source pending"}
           </strong>
           <br />
           <b>{match?.name || "Incoming test call"}</b> · {caller}{" "}
@@ -203,7 +318,7 @@ export default function TestPhone({
                 set("Answering");
               }}
             >
-              Answer
+              {out ? "Dial cell" : "Answer"}
             </button>
             <button onClick={() => call.current?.reject()}>Decline</button>
           </>
