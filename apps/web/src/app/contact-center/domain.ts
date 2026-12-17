@@ -1,3 +1,4 @@
+import { requestedDocuments } from "./request-checklist";
 export const templates: Record<string, string[]> = {
   "SSDI law": [
     "What help is the caller requesting?",
@@ -405,6 +406,7 @@ export function transition(d: Desk, p: Input, now: string, id: string) {
       qs.forEach((q, i) => {
         item.answers[q] = val(p["q" + i] ?? "", 1000);
       });
+      requestedDocuments(item, p.requestedDocs, id);
       e.kind = "Intake saved";
       break;
     }

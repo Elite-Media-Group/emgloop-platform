@@ -1,4 +1,5 @@
 "use client";
+import { DocumentRequests } from "./request-documents";
 import ContactFiles from "./contact-files";
 import { recover, clearDraft } from "./recovery";
 import { practiceRental } from "./rental";
@@ -711,6 +712,7 @@ export default function Workspace({
                   }}
                 >
                   <h2>{f.vertical} intake</h2>
+                  {edit && !x.dnc && <DocumentRequests />}
                   {questions.map((q, i) => (
                     <Field
                       key={q}
