@@ -110,6 +110,7 @@ export async function replies(
   to: string,
   inbox: string | null,
   since: number,
+  imported = new Set<string>(),
 ) {
   const result: Reply[] = [];
   if (channel === "sms") {
@@ -137,27 +138,28 @@ export async function replies(
       });
     }
   } else if (inbox && address("email", inbox) === inbox) {
-    const page = await get(
-      "email",
-      api + "/receiving?to=" + encodeURIComponent(inbox),
-    );
+    const query = new URLSearchParams({
+      to: inbox, limit: "100", start_date: new Date(since).toISOString(),
+    });
+    const page = await get("email", api + "/receiving?" + query);
+    const sender = (raw: string) => address("email",
+      String(raw).match(/<([^<>]+)>$/)?.[1] || raw);
+    const matches = (msg: { to: string[]; from: string }) =>
+      Array.isArray(msg.to) &&
+      msg.to.some(x => address("email", x) === inbox) &&
+      sender(msg.from) === to;
+    let remaining = 3;
     for (const x of page.data) {
-      if (result.length >= 3) break;
-      if (!x.id || !(Date.parse(x.created_at) >= since)) continue;
+      if (!remaining) break;
+      if (!x.id || imported.has(x.id) || !(Date.parse(x.created_at) >= since) ||
+          !matches(x)) continue;
+      remaining--;
       const mail = await get(
         "email",
         api + "/receiving/" + encodeURIComponent(x.id),
       );
-      if (
-        mail.id !== x.id ||
-        !Array.isArray(mail.to) ||
-        !mail.to.includes(inbox) ||
-        address(
-          "email",
-          String(mail.from).match(/<([^<>]+)>$/)?.[1] || mail.from,
-        ) !== to
-      )
-        continue;
+      if (mail.id !== x.id || !matches(mail)) continue;
+      imported.add(x.id);
       result.push({
         key: x.id,
         body: String(
