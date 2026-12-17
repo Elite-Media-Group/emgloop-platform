@@ -5,9 +5,11 @@ import { useState, useEffect, useRef } from "react";
 import { type Desk, type Input, templates, level } from "./domain";
 import { duration, form, when } from "./ui";
 import { extract, matchLine, safeLine, type Picks } from "./assist";
+import { ringingSource } from "./voice-actions";
 import Captions from "./captions";
 import "./agent-desk.css";
 export type Session = {
+  attribution?: import("./sources").Attribution;
   caller: string;
   started: number;
   ended?: number;
@@ -41,6 +43,19 @@ export default function AgentDesk({
   save: (p: Input) => Promise<boolean | undefined>;
   discard: () => void;
 }) {
+  const [source, setSource] = useState(session.attribution);
+  useEffect(() => {
+    let active = true;
+    if (!desk.practice && /^CA[0-9a-f]{32}$/i.test(session.key))
+      void ringingSource(session.key)
+        .then((s) => {
+          if (active && s) setSource(s);
+        })
+        .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [session.key, desk.practice]);
   const draft = session.draft;
   const root = useRef<HTMLFormElement>(null);
   const seq = useRef(0);
@@ -292,6 +307,18 @@ export default function AgentDesk({
         <div>
           <section>
             <h2>1 · Confirm caller details</h2>
+            {source ? (
+              <p className="pill">
+                {[
+                  source.source,
+                  source.firm_code,
+                  source.campaign,
+                  source.did,
+                ].join(" · ")}
+              </p>
+            ) : (
+              !desk.practice && <small>Source pending</small>
+            )}
             <p>
               “Thank you for calling{" "}
               {desk.firm.settings.brand || desk.firm.name}. Who am I speaking

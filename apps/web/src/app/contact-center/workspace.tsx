@@ -1,5 +1,7 @@
 "use client";
 import { recover, clearDraft } from "./recovery";
+import Campaigns from "./campaigns";
+import { directory, updateDirectory } from "./sources";
 import AgentDesk, { type Session } from "./agent-desk";
 import { wrap } from "./wrap";
 import TestPhone from "./test-phone";
@@ -196,7 +198,24 @@ export default function Workspace({
               m.id === me.id ? { ...m, presence: p.presence! } : m,
             ),
           });
-        else if (p.op === "settings") {
+        else if (p.op === "directory") {
+          const book = updateDirectory(
+            f,
+            p,
+            directory(f, true).numbers,
+            crypto.randomUUID(),
+            Date.now(),
+            true,
+          );
+          D({
+            ...d,
+            firm: {
+              ...f,
+              revision: f.revision + 1,
+              settings: { ...f.settings, directory: book },
+            },
+          });
+        } else if (p.op === "settings") {
           const qs = p.questions!.split("\n").filter(Boolean);
           if (!qs.length) throw Error("Add a question.");
           D({
@@ -204,6 +223,7 @@ export default function Workspace({
             firm: {
               ...f,
               settings: {
+                ...f.settings,
                 questions: qs,
                 follow: Number(p.follow),
                 brand: p.brand,
@@ -213,12 +233,21 @@ export default function Workspace({
             },
           });
         } else {
-          const { item, e } = (p.op === "wrap" ? wrap : transition)(
-            d,
-            req,
-            new Date().toISOString(),
-            crypto.randomUUID(),
-          );
+          const { item, e } =
+            p.op === "wrap"
+              ? wrap(
+                  d,
+                  req,
+                  new Date().toISOString(),
+                  crypto.randomUUID(),
+                  session?.attribution,
+                )
+              : transition(
+                  d,
+                  req,
+                  new Date().toISOString(),
+                  crypto.randomUUID(),
+                );
           key = item.id;
           D({
             ...d,
@@ -249,6 +278,7 @@ export default function Workspace({
       if (["call", "new", "note", "qa", "task", "intake"].includes(p.op!))
         T("Timeline");
       N(d.practice ? "Updated in practice only." : "Saved.");
+      return true;
     } catch (e) {
       N(
         d.practice && e instanceof Error
@@ -330,6 +360,16 @@ export default function Workspace({
                 {e.detail.title}{" "}
                 {e.detail.from && e.detail.from + " → " + e.detail.to}
               </small>
+              {e.detail.attribution && (
+                <p>
+                  {[
+                    e.detail.attribution.source,
+                    e.detail.attribution.firm_code,
+                    e.detail.attribution.campaign,
+                    e.detail.attribution.did,
+                  ].join(" · ")}
+                </p>
+              )}
               {e.detail.intake && (
                 <details>
                   <summary>Intake answers</summary>
@@ -739,7 +779,14 @@ export default function Workspace({
         ...(manager && tier === 2 ? ["Quality"] : []),
         "Team",
         ...(manager
-          ? ["Routing", "Automations", "Usage", "Billing", "Settings"]
+          ? [
+              "Campaigns",
+              "Routing",
+              "Automations",
+              "Usage",
+              "Billing",
+              "Settings",
+            ]
           : []),
       ]}
       page={page}
@@ -1052,6 +1099,24 @@ export default function Workspace({
                   {activity(events.filter((e) => e.kind === "Quality review"))}
                 </section>
               </>
+            )}
+            {page === "Campaigns" && manager && (
+              <Campaigns
+                desk={d}
+                send={send}
+                test={(attribution) => {
+                  if (session) {
+                    N("Finish your open intake first.");
+                    return;
+                  }
+                  begin({
+                    caller: "+12025550199",
+                    key: crypto.randomUUID(),
+                    started: Date.now(),
+                    attribution,
+                  });
+                }}
+              />
             )}
             {page === "Routing" && manager && (
               <section>

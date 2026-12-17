@@ -74,6 +74,7 @@ export type Member = {
   email?: string;
 };
 export type Settings = {
+  directory?: import("./sources").Directory;
   questions?: string[];
   follow?: number;
   brand?: string;
@@ -129,6 +130,7 @@ export type Entry = {
     outcome?: string;
     seconds?: number;
     session?: string;
+    attribution?: import("./sources").Attribution;
     intake?: string[][];
     transcript?: string;
     direction?: string;
@@ -146,6 +148,7 @@ export type Desk = {
   items: Item[];
   events: Entry[];
   voicePilot?: boolean;
+  inventory?: string[];
   practice?: boolean;
   usage?: Usage;
   period: string;
