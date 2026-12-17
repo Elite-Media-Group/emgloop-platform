@@ -1,4 +1,5 @@
 "use client";
+import "./shift.css";
 import { LinkBox } from "./link-box";
 import { DocumentRequests } from "./request-documents";
 import ContactFiles from "./contact-files";
@@ -59,6 +60,9 @@ export default function Workspace({
   initial: Desk;
   recoveryKey?: string;
 }) {
+  const [phoneStatus, setPhoneStatus] = useState("Offline"),
+    [stale, setStale] = useState(false),
+    [asOf, setAsOf] = useState(() => Date.now());
   const [phonePanel, setPhonePanel] = useState<HTMLDivElement | null>(null);
   const [restoring, restore] = useState(!!recoveryKey);
   useEffect(() => {
@@ -133,6 +137,45 @@ export default function Workspace({
       history.replaceState(null, "", location.pathname);
     }
   }, []);
+  useEffect(() => {
+    if (
+      d.practice ||
+      session ||
+      modal ||
+      id ||
+      busy ||
+      !["Overview", "Queue", "Insights", "Routing"].includes(page)
+    )
+      return;
+    let stopped = false,
+      pending = false;
+    async function reload() {
+      if (document.hidden || pending || lock.current) return;
+      pending = true;
+      try {
+        const next = await refreshDesk();
+        if (stopped || lock.current) return;
+        if (!next || next.me !== d.me) {
+          setStale(true);
+          return;
+        }
+        D(next);
+        setAsOf(Date.now());
+        setStale(false);
+      } catch {
+        if (!stopped) setStale(true);
+      } finally {
+        pending = false;
+      }
+    }
+    const timer = setInterval(reload, 30000);
+    document.addEventListener("visibilitychange", reload);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", reload);
+    };
+  }, [d.practice, d.me, session, modal, id, busy, page]);
   if (!now || restoring) return <div>Loading workspace…</div>;
   const time = now || "2026-01-01T00:00:00.000Z";
   const me = d.members.find((m) => m.id === d.me)!,
@@ -165,6 +208,22 @@ export default function Workspace({
     calls = events.filter((e) => e.kind === "Call logged"),
     won = items.filter((x) => x.stage === "Won");
   const questions = f.settings.questions ?? templates[f.vertical]!;
+  const reviews = items
+    .filter((x) => x.priorityReview && !x.priorityReview.accepted)
+    .sort((a, b) => a.priorityReview!.at.localeCompare(b.priorityReview!.at));
+  const mine = tasks.filter((t) => t.x.owner === me.id);
+  const next = (manager ? tasks : mine)[0];
+  const paperwork = items.filter(
+    (x) => x.documents?.some((z) => !z.received) && !x.dnc,
+  );
+  const team = members.filter(
+    (m) => m.active && m.joined && m.role !== "Observer",
+  );
+  const device = d.practice
+    ? "Practice"
+    : !d.voicePilot
+      ? "Not enrolled"
+      : phoneStatus;
   const selectedEvents = events.filter((e) => e.item === id);
   function go(p: string) {
     P(p);
@@ -185,8 +244,11 @@ export default function Workspace({
   async function refresh() {
     if (!d.practice) {
       const updated = await refreshDesk();
-      if (updated) D(updated);
-      else location.reload();
+      if (updated) {
+        D(updated);
+        setStale(false);
+        setAsOf(Date.now());
+      } else location.reload();
     }
   }
   async function send(p: Input, x?: Item) {
@@ -286,7 +348,13 @@ export default function Workspace({
         I(key);
         T("Timeline");
         P("Contacts");
-        N(d.practice ? "Saved in practice only." : "Intake saved to CRM.");
+        N(
+          d.practice
+            ? "Saved in practice only."
+            : p.reviewed === "yes"
+              ? "Call saved. Check intake status and next steps below."
+              : "Call saved with intake draft. Complete it under Intake.",
+        );
         return true;
       }
       if (p.op === "archive" || p.op === "restore") {
@@ -354,7 +422,12 @@ export default function Workspace({
           <span className={"pill " + (t.at < time ? "late" : "")}>
             {when(t.at)}
           </span>
-          {write && (
+          {write && !t.x.owner && (
+            <button onClick={() => send({ op: "claim" }, t.x)}>
+              Claim first
+            </button>
+          )}
+          {write && t.x.owner && (
             <button onClick={() => send({ op: "done", task: t.id }, t.x)}>
               Done
             </button>
@@ -368,17 +441,18 @@ export default function Workspace({
   function activity(rows: typeof events) {
     return rows.length ? (
       rows.map((e) => {
-        const x = items.find((y) => y.id === e.item);
+        const x = (manager ? d.items : items).find((y) => y.id === e.item);
         return (
           <div className="line" key={e.id}>
             <i>{initials(person(e.actor))}</i>
             <div className="grow">
-              {!selected && x && (
+              {!selected && x && !x.archived && (
                 <button className="text" onClick={() => open(x)}>
                   {x.name}
                 </button>
               )}{" "}
               <b>{e.kind}</b>
+              {x?.archived && <small>Archived · {x.name}</small>}
               <small>
                 {person(e.actor)} · {when(e.at)} {e.detail.direction}{" "}
                 {e.detail.seconds != null ? duration(e.detail.seconds) : ""}{" "}
@@ -403,6 +477,16 @@ export default function Workspace({
                   {e.detail.intake.map(([q, a]) => (
                     <p key={q}>
                       <b>{q}</b> · {a || "Not answered"}
+                    </p>
+                  ))}
+                </details>
+              )}
+              {e.detail.screening && (
+                <details>
+                  <summary>Screening at this call</summary>
+                  {e.detail.screening.map(([k, v]) => (
+                    <p key={k}>
+                      {k} · {v}
                     </p>
                   ))}
                 </details>
@@ -441,7 +525,10 @@ export default function Workspace({
       a.setDate(a.getDate() - 6 + i);
       return {
         name: a.toLocaleDateString("en-US", { weekday: "short" }),
-        n: calls.filter((x) => stamp(x.at) === a.toDateString()).length,
+        n: calls.filter(
+          (x) =>
+            (manager || x.actor === me.id) && stamp(x.at) === a.toDateString(),
+        ).length,
       };
     });
     const max = Math.max(1, ...days.map((x) => x.n));
@@ -564,6 +651,10 @@ export default function Workspace({
               Remove contact
             </button>
           )}
+          {edit && <button onClick={() => T("Documents")}>Upload files</button>}
+          {edit && !x.dnc && (
+            <button onClick={() => T("Intake")}>Intake & SMS</button>
+          )}
           {edit && <button onClick={() => show("Edit contact")}>Edit</button>}
           {self && !x.dnc && !x.active && (
             <>
@@ -576,6 +667,18 @@ export default function Workspace({
             </>
           )}
         </Heading>
+        {x.priorityReview && (
+          <p className="warn">
+            {x.priorityReview.accepted
+              ? "Review acknowledged by " + person(x.priorityReview.accepted)
+              : "Priority review awaiting manager"}{" "}
+            {manager && !x.priorityReview.accepted && (
+              <button onClick={() => send({ op: "acceptReview" }, x)}>
+                Acknowledge
+              </button>
+            )}
+          </p>
+        )}
         {x.dnc && <p className="warn">Do not contact · tasks closed</p>}
         {x.active && (
           <div className="line warn">
@@ -706,13 +809,31 @@ export default function Workspace({
                       {
                         ...form(e.currentTarget),
                         op: "intake",
+                        mode:
+                          (
+                            e.nativeEvent as SubmitEvent
+                          ).submitter?.getAttribute("value") === "complete"
+                            ? "complete"
+                            : "draft",
                         template: JSON.stringify(questions),
                       },
                       x,
                     );
                   }}
                 >
-                  <h2>{f.vertical} intake</h2>
+                  <h2>
+                    {f.vertical} intake · {x.intakeState || "Unclassified"}
+                  </h2>
+                  {x.screening && (
+                    <details>
+                      <summary>Previous screening answers</summary>
+                      {Object.entries(x.screening).map(([k, v]) => (
+                        <p key={k}>
+                          <b>{k}</b> {v}
+                        </p>
+                      ))}
+                    </details>
+                  )}
                   {edit && !x.dnc && (
                     <DocumentRequests phone={x.phone} practice={!!d.practice} />
                   )}
@@ -732,7 +853,14 @@ export default function Workspace({
                         {q} · {v}
                       </p>
                     ))}
-                  {edit && <button className="primary">Save intake</button>}
+                  {edit && (
+                    <div className="row">
+                      <button value="draft">Save draft</button>
+                      <button value="complete" className="primary">
+                        Complete intake
+                      </button>
+                    </div>
+                  )}
                 </form>
               )}
               {tab === "Follow-ups" && (
@@ -753,9 +881,11 @@ export default function Workspace({
               <p>
                 Assigned to <b>{person(x.owner)}</b>
               </p>
-              <p>
-                Estimated value <b>{money(x.value)}</b>
-              </p>
+              {manager && (
+                <p>
+                  Estimated value <b>{money(x.value)}</b>
+                </p>
+              )}
               <label>
                 Stage
                 <select
@@ -808,7 +938,9 @@ export default function Workspace({
         [
           "Won",
           won.length,
-          money(won.reduce((s, x) => s + x.value, 0)) + " estimated value",
+          manager
+            ? money(won.reduce((s, x) => s + x.value, 0)) + " estimated value"
+            : "Visible wins",
         ],
       ]}
     />
@@ -821,7 +953,11 @@ export default function Workspace({
       })
     : "";
   const newItem = modal === "New contact",
-    record = newItem ? undefined : selected;
+    record = newItem
+      ? undefined
+      : modal === "Quality review" && manager
+        ? d.items.find((x) => x.id === id)
+        : selected;
   return (
     <Shell
       counts={{ Queue: queue.length, Schedule: overdue.length }}
@@ -905,6 +1041,9 @@ export default function Workspace({
               {d.practice && (
                 <span className="cc-demo">Demo · resets on reload</span>
               )}
+              {write && !d.practice && (
+                <button onClick={() => go("Calls")}>Phone · {device}</button>
+              )}
               {session && (page !== "Calls" || selected) && (
                 <button onClick={() => go("Calls")}>Return to intake</button>
               )}
@@ -935,8 +1074,11 @@ export default function Workspace({
           </div>
           {!d.practice && page === "Calls" && !selected && (
             <small>
-              Pilot · Complete intake after hang-up. Do not enter confidential
-              case details, medical records or identification numbers.
+              {d.voicePilot
+                ? "Start intake while connected. Finish and save after hang-up."
+                : "Phone not enrolled. Ask the manager to verify pilot access. Manual timers do not dial."}{" "}
+              Do not enter confidential case details, medical records or
+              identification numbers.
             </small>
           )}
         </>
@@ -944,6 +1086,7 @@ export default function Workspace({
     >
       {d.voicePilot && !d.practice && write && (
         <TestPhone
+          onStatus={setPhoneStatus}
           target={
             self && selected && !selected.dnc && !selected.active && !session
               ? selected
@@ -991,7 +1134,11 @@ export default function Workspace({
           <>
             <Heading
               title={
-                page === "Overview" ? "Welcome, " + me.name.split(" ")[0] : page
+                page === "Overview"
+                  ? manager
+                    ? "Operations overview"
+                    : "My day"
+                  : page
               }
               description={
                 page === "Overview"
@@ -1027,7 +1174,142 @@ export default function Workspace({
             </Heading>
             {page === "Overview" && (
               <>
-                {stats}
+                <div className="shiftDeck">
+                  <div className="shiftLead">
+                    <div>
+                      <small>
+                        {manager ? "TEAM PRIORITIES" : "UP NEXT"} · {me.name}
+                      </small>
+                      <h2>
+                        {reviews.length
+                          ? "Priority review · " + reviews[0]!.name
+                          : next
+                            ? next.title
+                            : queue.length
+                              ? "Review unassigned contacts"
+                              : "No open commitments"}
+                      </h2>
+                      <p>
+                        {reviews.length
+                          ? manager
+                            ? "Acknowledge the request and arrange follow-up."
+                            : "Manager acknowledgement pending. Use your escalation procedure for urgent issues."
+                          : next
+                            ? next.x.name +
+                              " · " +
+                              when(next.at) +
+                              " · " +
+                              person(next.x.owner)
+                            : "Check your phone and upcoming work."}
+                      </p>
+                      <div className="row">
+                        {reviews.length ? (
+                          <button onClick={() => open(reviews[0]!)}>
+                            Open review
+                          </button>
+                        ) : next ? (
+                          <button
+                            onClick={() => {
+                              open(next.x);
+                              T("Follow-ups");
+                            }}
+                          >
+                            Open follow-up
+                          </button>
+                        ) : (
+                          <button onClick={() => go("Queue")}>
+                            View queue
+                          </button>
+                        )}
+                        <button onClick={() => go("Calls")}>
+                          Phone · {device}
+                        </button>
+                      </div>
+                    </div>
+                    <div>
+                      <small>WORKSPACE SNAPSHOT</small>
+                      <h2>
+                        {stale
+                          ? "Refresh needed"
+                          : new Date(asOf).toLocaleTimeString([], {
+                              hour: "numeric",
+                              minute: "2-digit",
+                            })}
+                      </h2>
+                      <p>
+                        {d.practice
+                          ? "Local practice only"
+                          : manager
+                            ? team.filter((m) => m.enrolled).length +
+                              " activated phone seats · registration checked on each device"
+                            : "Your status · " + me.presence}
+                      </p>
+                      <small>
+                        {d.practice
+                          ? "Synthetic contacts"
+                          : stale
+                            ? "Check connection and refresh"
+                            : "Idle overview refreshes every 30 seconds"}
+                      </small>
+                    </div>
+                  </div>
+                  <div className="shiftTiles">
+                    <button onClick={() => go("Schedule")}>
+                      <b>
+                        {
+                          (manager ? tasks : mine).filter((t) => t.at < time)
+                            .length
+                        }
+                      </b>{" "}
+                      Overdue
+                    </button>
+                    <button onClick={() => go("Documents")}>
+                      <b>{paperwork.length}</b> Contacts missing files
+                    </button>
+                    <button onClick={() => go("Intake")}>
+                      <b>
+                        {items.filter((x) => x.intakeState === "Draft").length}
+                      </b>{" "}
+                      Draft intakes
+                    </button>
+                    <button onClick={() => go(manager ? "Team" : "Insights")}>
+                      <b>
+                        {manager
+                          ? members.filter((m) => m.active && !m.joined).length
+                          : calls.filter(
+                              (c) =>
+                                c.actor === me.id &&
+                                stamp(c.at) === stamp(time),
+                            ).length}
+                      </b>{" "}
+                      {manager
+                        ? "Pending invitations"
+                        : "My visible logs today"}
+                    </button>
+                  </div>
+                </div>
+                {reviews.length > 0 && (
+                  <section>
+                    <h2>Priority requests</h2>
+                    {reviews.map((x) => (
+                      <div className="line" key={x.id}>
+                        {contact(x)}
+                        <span>
+                          {when(x.priorityReview!.at)} ·{" "}
+                          {person(x.priorityReview!.by)}
+                        </span>
+                        {manager && (
+                          <button
+                            onClick={() => send({ op: "acceptReview" }, x)}
+                          >
+                            Acknowledge
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </section>
+                )}
+                {manager && stats}
                 <div className="split">
                   <div>
                     <section>
@@ -1037,7 +1319,7 @@ export default function Workspace({
                           Full schedule →
                         </button>
                       </div>
-                      {taskRows(tasks.slice(0, 5))}
+                      {taskRows((manager ? tasks : mine).slice(0, 5))}
                     </section>
                     <section>
                       <h2>Recent activity</h2>
@@ -1102,7 +1384,8 @@ export default function Workspace({
                             <section key={x.id}>
                               {contact(x)}
                               <p>
-                                {x.source} · {money(x.value)}
+                                {x.source}
+                                {manager ? " · " + money(x.value) : ""}
                               </p>
                               <small>{person(x.owner)}</small>
                             </section>
@@ -1128,6 +1411,11 @@ export default function Workspace({
                     (t) => !day || stamp(t.at) === stamp(day + "T12:00:00"),
                   ),
                 )}
+                <p>
+                  Times shown in{" "}
+                  {Intl.DateTimeFormat().resolvedOptions().timeZone}. Confirm
+                  the caller’s local time.
+                </p>
                 <button onClick={() => go("Contacts")}>
                   Choose a contact to schedule →
                 </button>
@@ -1147,6 +1435,27 @@ export default function Workspace({
                 />
               </section>
             )}
+            {["Intake", "Documents", "Conversations"].includes(page) &&
+              write && (
+                <section>
+                  <h2>Customer actions</h2>
+                  <p>
+                    Select a contact for uploads and SMS. Use fictional files
+                    only. Texts open in a connected SMS app.
+                  </p>
+                  <div className="row">
+                    <button onClick={() => show("New contact")}>
+                      Add contact
+                    </button>
+                    <button onClick={() => go("Documents")}>
+                      Find customer files
+                    </button>
+                    <button onClick={() => go("Intake")}>
+                      Choose contact for SMS
+                    </button>
+                  </div>
+                </section>
+              )}
             {["Intake", "Documents"].includes(page) && (
               <section>
                 {toolbar}
@@ -1155,7 +1464,9 @@ export default function Workspace({
                     <div className="grow">{contact(x)}</div>
                     <span>
                       {page === "Intake"
-                        ? questions.filter((q) => x.answers[q]).length +
+                        ? (x.intakeState || "Unclassified") +
+                          " · " +
+                          questions.filter((q) => x.answers[q]).length +
                           " / " +
                           questions.length +
                           " answered"
@@ -1172,12 +1483,21 @@ export default function Workspace({
                     >
                       {page === "Documents" && write
                         ? "Upload or view files"
-                        : "Open " + page.toLowerCase()}{" "}
+                        : "Open intake & SMS"}{" "}
                       →
                     </button>
                   </div>
                 ))}
-                {!list.length && <p>No matching contacts.</p>}
+                {!list.length && (
+                  <p>
+                    No matching contacts.{" "}
+                    {write && (
+                      <button onClick={() => show("New contact")}>
+                        Add contact
+                      </button>
+                    )}
+                  </p>
+                )}
               </section>
             )}
             {page === "Conversations" && (
@@ -1232,11 +1552,12 @@ export default function Workspace({
               <section>
                 <h2>Assign incoming work</h2>
                 <p>
-                  Manual assignment · Phone provider disconnected. Select an
-                  agent for each unassigned contact.
+                  This page assigns CRM work only. Phone enrollment and live
+                  call routing are separate. Select an agent for each unassigned
+                  contact.
                 </p>
                 {members
-                  .filter((m) => m.active && m.role !== "Observer")
+                  .filter((m) => m.active && m.joined && m.role !== "Observer")
                   .map((m) => (
                     <div key={m.id} className="line">
                       <b className="grow">{m.name}</b>
@@ -1340,58 +1661,103 @@ export default function Workspace({
             )}
             {page === "Insights" && (
               <>
+                <section>
+                  <h2>Follow-up health</h2>
+                  <p>
+                    {tasks.filter((t) => t.kind === "Callback").length} open
+                    callbacks ·{" "}
+                    {overdue.filter((t) => t.kind === "Callback").length}{" "}
+                    overdue · {reviews.length} pending priority reviews ·{" "}
+                    {paperwork.length} contacts waiting for documents
+                  </p>
+                  <div className="row">
+                    <button onClick={() => go("Schedule")}>
+                      Review schedule
+                    </button>
+                    <button onClick={() => go("Overview")}>
+                      Open priorities
+                    </button>
+                  </div>
+                </section>
+                {!manager && (
+                  <section>
+                    <h2>My recent coaching</h2>
+                    {activity(
+                      events
+                        .filter(
+                          (e) =>
+                            e.kind === "Quality review" &&
+                            calls.some(
+                              (c) =>
+                                c.id === e.detail.call && c.actor === me.id,
+                            ),
+                        )
+                        .slice(0, 5),
+                    )}
+                  </section>
+                )}
                 {stats}
                 <div className="split">
                   <section>
-                    <h2>Team performance</h2>
-                    {members.map((m) => {
-                      const rows = calls.filter((c) => c.actor === m.id);
-                      return (
-                        <div className="line" key={m.id}>
-                          <i>{initials(m.name)}</i>
-                          <div className="grow">
-                            <b>{m.name}</b>
-                            <small>
-                              {rows.length} calls ·{" "}
-                              {Math.round(
-                                rows.reduce(
-                                  (n, c) => n + (c.detail.seconds ?? 0),
-                                  0,
-                                ) / 60,
-                              )}{" "}
-                              minutes
-                            </small>
+                    <h2>{manager ? "Team activity" : "My visible calls"}</h2>
+                    {members
+                      .filter((m) => manager || m.id === me.id)
+                      .map((m) => {
+                        const rows = calls.filter((c) => c.actor === m.id);
+                        return (
+                          <div className="line" key={m.id}>
+                            <i>{initials(m.name)}</i>
+                            <div className="grow">
+                              <b>{m.name}</b>
+                              <small>
+                                {rows.length} calls ·{" "}
+                                {Math.round(
+                                  rows.reduce(
+                                    (n, c) => n + (c.detail.seconds ?? 0),
+                                    0,
+                                  ) / 60,
+                                )}{" "}
+                                minutes
+                              </small>
+                            </div>
+                            <span className="pill">
+                              {items.filter((x) => x.owner === m.id).length}{" "}
+                              assigned
+                            </span>
                           </div>
-                          <span className="pill">
-                            {items.filter((x) => x.owner === m.id).length}{" "}
-                            assigned
-                          </span>
-                        </div>
-                      );
-                    })}
-                    <p>Based on up to 2,000 recent visible activity entries.</p>
+                        );
+                      })}
+                    <p>
+                      Up to 2,000 recent visible events, including manual logs.
+                      Access and reassignment affect counts. These are not
+                      carrier totals.
+                    </p>
                   </section>
                   {trend()}
                 </div>
-                <section>
-                  <h2>Acquisition sources</h2>
-                  {tier === 2 ? (
-                    Array.from(new Set(items.map((x) => x.source))).map((s) => {
-                      const v = items.filter((x) => x.source === s),
-                        wins = v.filter((x) => x.stage === "Won");
-                      return (
-                        <div className="line" key={s}>
-                          <b className="grow">{s}</b>
-                          {wins.length} won / {v.length} ·{" "}
-                          {money(wins.reduce((n, x) => n + x.value, 0))}{" "}
-                          estimated
-                        </div>
-                      );
-                    })
-                  ) : (
-                    <p>Source analysis is included with Enterprise.</p>
-                  )}
-                </section>
+                {manager && (
+                  <section>
+                    <h2>Acquisition sources</h2>
+                    {tier === 2 ? (
+                      Array.from(new Set(items.map((x) => x.source))).map(
+                        (s) => {
+                          const v = items.filter((x) => x.source === s),
+                            wins = v.filter((x) => x.stage === "Won");
+                          return (
+                            <div className="line" key={s}>
+                              <b className="grow">{s}</b>
+                              {wins.length} won / {v.length} ·{" "}
+                              {money(wins.reduce((n, x) => n + x.value, 0))}{" "}
+                              estimated
+                            </div>
+                          );
+                        },
+                      )
+                    ) : (
+                      <p>Source analysis is included with Enterprise.</p>
+                    )}
+                  </section>
+                )}
               </>
             )}
             {page === "Team" && (
@@ -1571,12 +1937,14 @@ export default function Workspace({
                     value={record?.source || "Direct"}
                     required
                   />
-                  <Field
-                    name="value"
-                    label="Estimated value ($)"
-                    type="number"
-                    value={record?.value ?? 0}
-                  />
+                  {manager && (
+                    <Field
+                      name="value"
+                      label="Estimated value ($)"
+                      type="number"
+                      value={record?.value ?? 0}
+                    />
+                  )}
                 </div>
                 {manager && (
                   <label>
@@ -1584,7 +1952,9 @@ export default function Workspace({
                     <select name="owner" defaultValue={record?.owner ?? me.id}>
                       <option value="">Unassigned</option>
                       {members
-                        .filter((m) => m.active && m.role !== "Observer")
+                        .filter(
+                          (m) => m.active && m.joined && m.role !== "Observer",
+                        )
                         .map((m) => (
                           <option key={m.id} value={m.id}>
                             {m.name}

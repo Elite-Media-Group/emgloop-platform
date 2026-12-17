@@ -1,3 +1,4 @@
+import { extra } from "./screening";
 import { requestedDocuments } from "./request-checklist";
 import {
   check,
@@ -69,6 +70,22 @@ export function wrap(
     id,
   );
   requestedDocuments(result.item, p.requestedDocs, id);
+  result.item.intakeState =
+    p.reviewed === "yes" && questions.every((q) => !!initial.answers[q]?.trim())
+      ? "Complete"
+      : "Draft";
+  if (p.priority === "yes") result.item.priorityReview = { at: now, by: d.me };
+  if (d.firm.vertical === "SSDI law") {
+    const answers: Record<string, string> = {};
+    extra.forEach((q, i) => {
+      const value = val(p["extra" + i] ?? "", 1000);
+      if (value) answers[q] = value;
+    });
+    if (Object.keys(answers).length) {
+      result.item.screening = { ...result.item.screening, ...answers };
+      result.e.detail.screening = Object.entries(answers);
+    }
+  }
   result.item.revision = initial.revision;
   result.e.detail.seconds = seconds;
   result.e.detail.intake = questions.map((q) => [q, initial.answers[q] || ""]);

@@ -1,4 +1,5 @@
 "use client";
+import ContactFiles from "./contact-files";
 import { DocumentRequests } from "./request-documents";
 import type { Call } from "@twilio/voice-sdk";
 import { backup, clearDraft, type Draft } from "./recovery";
@@ -20,16 +21,7 @@ export type Session = {
   draft?: Draft;
 };
 const norm = (s: string) => s.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
-const extra = [
-  "Who is calling?",
-  "State of residence",
-  "Language or accessibility needs",
-  "Safe callback and voicemail preference",
-  "SSDI, SSI or both?",
-  "Last worked and current work status",
-  "Notice received or hearing scheduled?",
-  "Records to request via secure channel",
-];
+import { extra } from "./screening";
 export default function AgentDesk({
   phonePanel,
   desk,
@@ -265,6 +257,11 @@ export default function AgentDesk({
           .join("\n");
         const req: Input = {
           op: "wrap",
+          reviewed: v.reviewed || "",
+          priority: flag ? "yes" : "no",
+          ...Object.fromEntries(
+            extra.map((q, i) => ["extra" + i, ssdi ? details[q] || "" : ""]),
+          ),
           requestedDocs: v.requestedDocs || "",
           name: v.name!,
           phone: v.phone!,
@@ -394,6 +391,37 @@ export default function AgentDesk({
                 defaultValue={draft?.values.email ?? initial?.email}
               />
             </label>
+            {initial?.screening && (
+              <details>
+                <summary>
+                  Previous screening · verify before relying on it
+                </summary>
+                {Object.entries(initial.screening).map(([k, v]) => (
+                  <p key={k}>
+                    <b>{k}</b> {v}
+                  </p>
+                ))}
+              </details>
+            )}
+            {initial ? (
+              <details className="ccRequests">
+                <summary>Upload or view files · {initial.name}</summary>
+                <p>
+                  Verify the caller first. Files here attach to this existing
+                  customer. For this new intake, upload after saving.
+                </p>
+                <ContactFiles
+                  key={initial.id}
+                  item={initial.id}
+                  practice={!!desk.practice}
+                />
+              </details>
+            ) : (
+              <p>
+                New caller · Save this call to create the customer before
+                attaching files. You can prepare requests below.
+              </p>
+            )}
             <DocumentRequests
               practice={!!desk.practice}
               initial={draft?.values.requestedDocs}
@@ -466,8 +494,9 @@ export default function AgentDesk({
             </label>
             {flag && (
               <p className="warn">
-                Escalate to the assigned reviewer now. Saving records the flag
-                without sending a notification.
+                Contact a supervisor now for urgent issues. Saving adds a
+                priority alert to the manager dashboard. No external alert is
+                sent.
               </p>
             )}
           </section>
@@ -623,9 +652,16 @@ export default function AgentDesk({
             )}
             <p>
               {ended
-                ? "Review before saving. This updates the contact, intake answers, timeline and any scheduled task."
+                ? "Review before saving. Incomplete answers stay in draft even when the call is logged."
                 : "Confirm the next step with the caller. Your draft stays open after hang-up."}
             </p>
+            {ended && done === questions.length && (
+              <label className="row">
+                <input type="checkbox" name="reviewed" value="yes" />I verified
+                all core answers for this intake. Leave unchecked to keep a
+                draft.
+              </label>
+            )}
             {ids.length > 0 && (
               <p>
                 Review {ids.length} suggestions in Intake assistant before
@@ -642,7 +678,7 @@ export default function AgentDesk({
                 ? "Saving…"
                 : desk.practice
                   ? "Save practice intake"
-                  : "Complete & save to CRM"}
+                  : "Save call to CRM"}
             </button>
             {ended && (
               <button
