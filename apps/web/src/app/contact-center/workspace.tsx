@@ -1,4 +1,5 @@
 "use client";
+import ContactFiles from "./contact-files";
 import { recover, clearDraft } from "./recovery";
 import { practiceRental } from "./rental";
 import { Rentals } from "./number-picker";
@@ -611,11 +612,15 @@ export default function Workspace({
               </div>
               {tab === "Documents" && (
                 <>
+                  {edit && (
+                    <ContactFiles
+                      key={x.id}
+                      item={x.id}
+                      practice={!!d.practice}
+                    />
+                  )}
                   <h2>Document checklist</h2>
-                  <p>
-                    Track receipt by document type only. Keep files and
-                    confidential details in your secure records system.
-                  </p>
+                  <p>Mark each requested document when received.</p>
                   {edit && (
                     <form
                       className="row"
@@ -1136,7 +1141,10 @@ export default function Workspace({
                         T(page);
                       }}
                     >
-                      Open {page.toLowerCase()} →
+                      {page === "Documents" && write
+                        ? "Upload or view files"
+                        : "Open " + page.toLowerCase()}{" "}
+                      →
                     </button>
                   </div>
                 ))}

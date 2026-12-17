@@ -44,7 +44,7 @@ export function middleware(req: NextRequest) {
   const hostname = req.headers.get('host') ?? req.nextUrl.hostname;
   if (hostname === 'contact.emgloop.com') {
     if (pathname === '/contact-center' || pathname === '/contact-center/' ||
-        /^\/contact-center\/(agent|client)\/?$/.test(pathname) ||
+        /^\/contact-center\/(agent|client|files)\/?$/.test(pathname) ||
         pathname.startsWith('/_next/') || pathname.startsWith('/brand/') ||
         pathname.startsWith('/fonts/') || pathname === '/favicon.ico') return withPathname(req);
     const home = new URL('https://contact.emgloop.com/contact-center');
