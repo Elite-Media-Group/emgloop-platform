@@ -14,7 +14,7 @@ export default function Billing({ firm, practice }: { firm: Firm; practice?: boo
     [busy, B] = useState(false), [show, S] = useState("");
   async function reload() {
     try {
-      set(practice ? { revision: 0, profile: { company: firm.name }, requested: null } : await readBilling());
+      set(practice ? { revision: 0, profile: { company: firm.name }, requested: null, invoices: [], invoiceStatusUnavailable: false } : await readBilling());
     } catch { M("Billing could not load. Refresh or sign in again."); }
   }
   useEffect(() => { void reload(); }, []);
@@ -78,6 +78,17 @@ export default function Billing({ firm, practice }: { firm: Firm; practice?: boo
           <p>No automatic debits, prepaid wallet or card entry in Contact Center. A usage estimate is not a payment or an issued invoice.</p>
         </section>
       </div>
+      <section>
+        <h2>Issued invoices</h2>
+        <p>QuickBooks balances reflect the latest staff accounting refresh. Use the invoice from EMG to pay through QuickBooks.</p>
+        {b.invoiceStatusUnavailable && <p>Invoice status is unavailable; check the original QuickBooks invoice.</p>}
+        {!b.invoiceStatusUnavailable && !b.invoices.length && <p>No recorded Contact Center invoices.</p>}
+        {b.invoices.map((i)=><div className="line" key={i.period}>
+          <div className="grow"><b>{i.period} {i.invoice ? "· #" + i.invoice : ""}</b><small>{i.asOf ? "As of " + i.asOf : "Awaiting accounting refresh"}{i.due ? " · Due " + i.due : ""}</small></div>
+          <span>{i.open===null ? "Pending" : i.open<=0 ? "Closed" : money(i.open)+" open"}</span>
+          {i.total!==null && <b>{money(i.total)}</b>}
+        </div>)}
+      </section>
     </fieldset>
   );
 }
