@@ -746,6 +746,9 @@ export default function Workspace({ initial }: { initial: Desk }) {
               {d.practice && (
                 <span className="cc-demo">Demo · resets on reload</span>
               )}
+              {session && (page !== "Calls" || selected) && (
+                <button onClick={() => go("Calls")}>Return to intake</button>
+              )}
               {active && (
                 <button onClick={() => open(active)}>
                   Timer · <Clock at={active.active!.at} />
@@ -771,7 +774,7 @@ export default function Workspace({ initial }: { initial: Desk }) {
               </select>
             </div>
           </div>
-          {!d.practice && (
+          {!d.practice && page === "Calls" && !selected && (
             <small>
               Pilot · Complete intake after hang-up. Do not enter confidential
               case details, medical records or identification numbers.
@@ -792,24 +795,29 @@ export default function Workspace({ initial }: { initial: Desk }) {
         />
       )}
       {session && (
-        <AgentDesk
-          key={session.key}
-          session={session}
-          desk={d}
-          finish={finish}
-          save={send}
-          discard={() => {
-            setSession(null);
-            N("");
-          }}
-        />
+        <div hidden={page !== "Calls" || !!selected}>
+          <AgentDesk
+            key={session.key}
+            session={session}
+            desk={d}
+            finish={finish}
+            save={send}
+            discard={() => {
+              setSession(null);
+              N("");
+            }}
+          />
+        </div>
       )}
       {message && !modal && (
         <div className="warn" role="status">
           {message} <button onClick={() => N("")}>Dismiss</button>
         </div>
       )}
-      <fieldset hidden={!!session} disabled={busy || !!session}>
+      <fieldset
+        hidden={!!session && page === "Calls" && !selected}
+        disabled={busy}
+      >
         {selected ? (
           panel(selected)
         ) : (
