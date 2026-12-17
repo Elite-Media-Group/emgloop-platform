@@ -29,6 +29,7 @@ const extra = [
   "Records to request via secure channel",
 ];
 export default function AgentDesk({
+  phonePanel,
   desk,
   recoveryKey,
   session,
@@ -36,6 +37,7 @@ export default function AgentDesk({
   save,
   discard,
 }: {
+  phonePanel: HTMLDivElement | null;
   desk: Desk;
   recoveryKey?: string;
   session: Session;
@@ -460,8 +462,8 @@ export default function AgentDesk({
               )}
               {!desk.practice && !ended && (
                 <small>
-                  Start local transcription in Agent notes with consent. Check
-                  suggestions against the caller’s words.
+                  After everyone agrees, start transcription in Agent phone.
+                  Check suggestions against the caller’s words.
                 </small>
               )}
               {desk.practice && !ended && (
@@ -542,6 +544,7 @@ export default function AgentDesk({
               <p>Practice has no audio stream.</p>
             ) : level(desk.firm, new Date().toISOString()) > 0 ? (
               <Captions
+                phonePanel={phonePanel}
                 onCaller={receive}
                 onRevoke={() => {
                   generation.current++;

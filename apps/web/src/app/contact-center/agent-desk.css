@@ -75,3 +75,33 @@
   background: #fff6db;
   border-color: #c88a19;
 }
+
+.cc-portal .cc-phone-transcription {
+  border-top: 1px solid #d9e5e9;
+  padding-top: 10px;
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+}
+.cc-phone-transcription small {
+  display: block;
+  max-width: 320px;
+}
+.cc-portal .cc-phone-transcription label.row {
+  flex: 1 1 275px;
+  flex-wrap: nowrap;
+  margin: 0;
+  font-size: 13px;
+}
+.cc-phone-transcription input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+@media (max-height: 560px) {
+  .cc-portal .cc-answer-controls {
+    position: static;
+  }
+}

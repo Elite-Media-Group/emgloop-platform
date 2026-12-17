@@ -6,6 +6,7 @@ import type { Session } from "./agent-desk";
 import type { Item } from "./domain";
 const digits = (s: string) => s.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
 export default function TestPhone({
+  panelRef,
   items,
   open,
   begin,
@@ -14,6 +15,7 @@ export default function TestPhone({
   visible,
   available,
 }: {
+  panelRef: (node: HTMLDivElement | null) => void;
   items: Item[];
   begin: (s: Session) => void;
   finish: () => void;
@@ -224,6 +226,7 @@ export default function TestPhone({
           <button onClick={() => stop()}>Disconnect phone</button>
         )}
       </div>
+      {state === "Connected" && <div ref={panelRef} />}
     </section>
   );
 }

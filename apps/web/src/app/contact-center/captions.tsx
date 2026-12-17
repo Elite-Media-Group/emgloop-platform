@@ -1,4 +1,5 @@
 "use client";
+import { createPortal } from "react-dom";
 import type { Call } from "@twilio/voice-sdk";
 import { useEffect, useRef, useState } from "react";
 type Config = { langs: string[]; processLocally: true };
@@ -21,12 +22,14 @@ type Engine = {
   install: (options: Config) => Promise<boolean>;
 };
 export default function Captions({
+  phonePanel,
   onCaller,
   onRevoke,
   call,
   ended,
   started,
 }: {
+  phonePanel: HTMLDivElement | null;
   onCaller: (s: string) => void;
   onRevoke: () => void;
   call?: Call;
@@ -126,55 +129,67 @@ export default function Captions({
       finish("Could not start local transcription. Use notes or try again.");
     }
   }
-  return (
-    <div className="cc-captions">
-      <h2>Transcript</h2>
-      <small role="status">{msg}</small>
-      {!ended && (
-        <>
-          <label className="row">
-            <input
-              type="checkbox"
-              name="consent"
-              value="yes"
-              checked={consent}
-              onChange={(e) => {
-                allow(e.target.checked);
-                if (!e.target.checked) onRevoke();
-                if (!e.target.checked)
-                  stop.current?.("Stopped. Transcript excluded.");
-              }}
-            />
-            All participants agreed to transcription and local intake assistance
-          </label>
-          <button
-            type="button"
-            disabled={!consent || !call}
-            onClick={() => (busy ? stop.current?.("Paused.") : begin())}
-          >
-            {busy ? "Stop transcription" : "Start local transcription"}
-          </button>
-        </>
-      )}
-      {ended && consent && <input type="hidden" name="consent" value="yes" />}
-      {text && (
-        <>
-          <textarea
-            aria-label="Review transcript"
-            rows={7}
-            value={text}
-            onChange={(e) => write(e.target.value)}
-            name={undefined}
-          />
-          {ended && consent && (
-            <label className="row">
-              <input type="checkbox" name="include" value="yes" />
-              Include reviewed transcript in CRM
-            </label>
-          )}
-          <input type="hidden" name="draft" value={text} />
-        </>
-      )}
+  const controls = (
+    <div className="cc-phone-transcription">
+      <div>
+        <strong>Transcription</strong>
+        <small role="status">{msg}</small>
+      </div>
+      <label className="row">
+        <input
+          type="checkbox"
+
+          value="yes"
+          checked={consent}
+          onChange={(e) => {
+            allow(e.target.checked);
+            if (!e.target.checked) onRevoke();
+            if (!e.target.checked)
+              stop.current?.("Stopped. Transcript excluded.");
+          }}
+        />
+        All participants agreed to transcription and local intake assistance
+      </label>
+      <button
+        className={busy ? "" : "primary"}
+        type="button"
+        disabled={!consent || !call}
+        onClick={() => (busy ? stop.current?.("Paused.") : begin())}
+      >
+        {busy ? "Stop transcription" : "Start local transcription"}
+      </button>
     </div>
+  );
+  return (
+    <>
+      {!ended && (phonePanel ? createPortal(controls, phonePanel) : controls)}
+      {(text || ended) && (
+        <div className="cc-captions">
+          <h2>Transcript</h2>
+          {ended && <small role="status">{msg}</small>}
+          {ended && consent && (
+            <input type="hidden" name="consent" value="yes" />
+          )}
+          {text && (
+            <>
+              <textarea
+                aria-label="Review transcript"
+                rows={7}
+                value={text}
+                onChange={(e) => write(e.target.value)}
+                name={undefined}
+              />
+              {ended && consent && (
+                <label className="row">
+                  <input type="checkbox" name="include" value="yes" />
+                  Include reviewed transcript in CRM
+                </label>
+              )}
+              <input type="hidden" name="draft" value={text} />
+            </>
+          )}
+        </div>
+      )}
+    </>
   );
 }
