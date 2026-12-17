@@ -31,10 +31,11 @@ export async function navFor(session: AuthSession): Promise<NavGroup[]> {
   });
 
   if (resolveWorkspaceRole(session) === 'ADMIN' && ['OWNER','ADMIN'].includes(session.systemRole) && granted.get('intelligence:view')) {
-    const group = groups.find(g => g.items.some(i => i.href === '/app/admin/marketplace'));
-    if (group) {
+    const group = groups.find(g => g.items.some(i => i.href === '/app'));
+    if (group && session.organizationId==='demo-org-0001') {
+      group.items.push({href:'/app/admin/contact-center',label:'Contact Center',icon:'headset',workspace:'ADMIN',requires:{resource:'intelligence',action:'view'}});
       const enabled = await prisma.$queryRaw<{ok:boolean}[]>`SELECT true AS ok FROM loop_books.account WHERE org=${session.organizationId} AND owner_id=${session.userId}`.catch(() => []);
-      if (enabled.length) group.items.push({href:'/app/admin/accounting',label:'Accounting',icon:'chart',workspace:'ADMIN',requires:{resource:'intelligence',action:'view'}});
+      if (enabled.length) group.items.push({href:'/app/admin/accounting',label:'Accounting',icon:'revenue',workspace:'ADMIN',requires:{resource:'intelligence',action:'view'}});
     }
   }
   return groups;

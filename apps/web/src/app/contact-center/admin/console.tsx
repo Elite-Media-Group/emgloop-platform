@@ -157,6 +157,7 @@ export default function Console({
   );
   return (
     <Shell
+      embedded
       title="Elite Media Group"
       role="Staff console"
       user={user}
@@ -166,7 +167,7 @@ export default function Console({
       bottom={
         <>
           <a href="/app/admin/marketplace/costs">Profitability calculator ↗</a>
-          <a href="/app/admin/marketplace">← CallGrid Intelligence</a>
+          <a href="/app/admin/marketplace">CallGrid Intelligence</a>
         </>
       }
       top={
@@ -366,7 +367,10 @@ export default function Console({
               title={page === "Overview" ? "Contact center" : page}
               description={"EMG operations · " + period + " UTC"}
             >
-              <a href="/contact-center/practice" className="secondary">
+              <a
+                href="/app/admin/contact-center/practice"
+                className="secondary"
+              >
                 Open practice desk ↗
               </a>
               <button
@@ -404,7 +408,7 @@ export default function Console({
                     Claim a fictional inquiry, complete the questionnaire and
                     schedule a callback. Practice changes stay in this tab.
                   </p>
-                  <a href="/contact-center/practice">
+                  <a href="/app/admin/contact-center/practice">
                     Launch practice workspace →
                   </a>
                 </div>

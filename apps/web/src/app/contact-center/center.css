@@ -126,7 +126,7 @@
   border: 0;
   text-align: left;
   padding: 4px 0;
-  justify-content: start;
+  justify-content: flex-start;
 }
 .center-app .contact {
   color: var(--ink);
@@ -136,7 +136,7 @@
 .center-app aside a {
   width: 100%;
   background: transparent;
-  justify-content: start;
+  justify-content: flex-start;
   color: #c1d4ed;
   border: 0;
   gap: 13px;
@@ -299,7 +299,7 @@
   display: flex;
   gap: 9px;
   justify-content: space-evenly;
-  align-items: end;
+  align-items: flex-end;
 }
 .center-app .trend > div {
   text-align: center;
@@ -532,4 +532,75 @@
   .center-app .trend small {
     font-size: 10px;
   }
+}
+.center-app.cc-in-loop {
+  display: block;
+  background: transparent;
+  min-height: 0;
+  width: 100%;
+  max-width: 100%;
+  padding: 12px 0;
+  color: inherit;
+  font: inherit;
+  --blue: #006c70;
+  --ink: #102839;
+  --muted: #526575;
+  --border: #dbe1e5;
+}
+.center-app.cc-in-loop .cc-subnav {
+  padding: 6px 12px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  gap: 10px;
+}
+.center-app.cc-in-loop .tabs {
+  margin: 0;
+  gap: 4px;
+}
+.center-app.cc-in-loop .tabs button {
+  border: 0;
+  padding: 8px 12px;
+  color: var(--ink);
+}
+.center-app.cc-in-loop .tabs button.on,
+.center-app.cc-in-loop .tabs button:hover {
+  background: #e7f1f1;
+  color: #005a60;
+}
+.center-app.cc-in-loop .cc-subnav a {
+  font-size: 13px;
+}
+.center-app.cc-in-loop .hero,
+.center-app.cc-in-loop .stats > div:first-child {
+  background: white;
+  border: 1px solid var(--border);
+  color: var(--ink);
+}
+.center-app.cc-in-loop .hero :is(p, small),
+.center-app.cc-in-loop .stats > div:first-child :is(small, span) {
+  color: var(--muted);
+}
+.center-app.cc-in-loop .hero a {
+  background: #00656a;
+  color: white;
+}
+.center-app.cc-in-loop h1 {
+  font-size: 26px;
+}
+.center-app.cc-in-loop section,
+.center-app.cc-in-loop .stats > div {
+  border-radius: 12px;
+}
+.center-app aside .brand {
+  padding: 0 7px 15px;
+  border-bottom: 1px solid #ffffff22;
+  border-radius: 0;
+}
+.center-app aside .brand img {
+  max-width: 100%;
+  height: auto;
+}
+.center-app aside {
+  background: #0e1c30;
 }

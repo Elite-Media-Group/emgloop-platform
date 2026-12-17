@@ -232,12 +232,14 @@ export function normalize(r: Row): Invoice {
       .filter((l) => l.SalesItemLineDetail)
       .map((l) => {
         const d = l.SalesItemLineDetail!;
+        if (typeof l.Amount !== "number" || !Number.isFinite(l.Amount))
+          throw Error("Missing line amount");
         return {
           item: d.ItemRef?.value || "",
           name: d.ItemRef?.name || "",
           qty: d.Qty ?? 1,
-          rate: d.UnitPrice ?? l.Amount ?? 0,
-          amount: l.Amount ?? 0,
+          rate: d.UnitPrice ?? l.Amount / (d.Qty || 1),
+          amount: l.Amount,
           description: l.Description || "",
         };
       }),

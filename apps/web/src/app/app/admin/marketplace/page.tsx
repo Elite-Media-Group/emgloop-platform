@@ -86,7 +86,7 @@ export default async function CallGridOverviewPage({ searchParams }: { searchPar
 
   return (
     <CommandShell ctx={ctx} active="overview" path={BASE} executive={executive}>
-      {allowed(session) && <Link href="/contact-center/admin">Contact center →</Link>}
+      {allowed(session) && <Link href="/app/admin/contact-center">Contact center →</Link>}
   {allowed(session) && <Link href="/app/admin/marketplace/costs">Contact center profitability →</Link>}
       <Link href="/app/admin/marketplace/attribution">Website call attribution →</Link>
       <OrganizationReadingSection domain="CALLGRID" title="CallGrid reading" />

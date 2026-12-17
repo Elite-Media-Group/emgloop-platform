@@ -794,7 +794,7 @@ export default function Dashboard({
                     Payments, automatic recharges, invoice delivery and bank
                     transfers are off.
                   </p>
-                  <a href="/contact-center/admin">Contact center →</a>
+                  <a href="/app/admin/contact-center">Contact center →</a>
                 </section>
                 <section>
                   <h2>Activity · Eastern time</h2>
