@@ -101,7 +101,14 @@ export async function checkStatus(channel: Channel, key: string) {
       : api + "/" + encodeURIComponent(key),
   );
   if ((data.sid || data.id) !== key) throw Error("id mismatch");
-  return delivery(channel === "sms" ? data.status : data.last_event);
+  const state = delivery(channel === "sms" ? data.status : data.last_event);
+  if (channel === "sms" && state === "Failed") {
+    const code = String(data.error_code ?? "");
+    return /^\d{4,6}$/.test(code)
+      ? "Failed · Twilio " + code
+      : "Failed · No carrier code";
+  }
+  return state;
 }
 type Reply = { key: string; body: string; subject: string; at: string };
 export async function replies(

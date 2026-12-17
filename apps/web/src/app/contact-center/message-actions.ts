@@ -181,7 +181,9 @@ export async function syncMessages(item: string, channel: Channel) {
       received = 0,
       errors = 0;
     for (const x of sent
-      .filter((x) => !["Delivered", "Failed"].includes(x.state))
+      .filter((x) => x.state !== "Delivered" &&
+        !x.state.startsWith("Failed ·") &&
+        (x.state !== "Failed" || channel === "sms"))
       .slice(0, 3)) {
       try {
         const state = await checkStatus(channel, x.provider_id);
