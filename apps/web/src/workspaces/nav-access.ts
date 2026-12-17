@@ -1,5 +1,5 @@
 import 'server-only';
-import { repositories } from '@emgloop/database';
+import { prisma, repositories } from '@emgloop/database';
 import type { AuthSession } from '../auth/auth';
 import { LOOP_NAV, visibleNav, type NavGroup, type NavItem } from './config';
 import { resolveWorkspaceRole } from './role-router';
@@ -25,8 +25,17 @@ export async function navFor(session: AuthSession): Promise<NavGroup[]> {
   const answers = await repositories.iam.canEach(session.organizationId, session.userId, checks);
   const granted = new Map(checks.map((check, i) => [key(check), answers[i] === true] as const));
 
-  return visibleNav(LOOP_NAV.nav, {
+  const groups = visibleNav(LOOP_NAV.nav, {
     workspace: resolveWorkspaceRole(session),
     permitted: (item) => (item.requires ? granted.get(key(item.requires)) === true : true),
   });
+
+  if (resolveWorkspaceRole(session) === 'ADMIN' && ['OWNER','ADMIN'].includes(session.systemRole) && granted.get('intelligence:view')) {
+    const group = groups.find(g => g.items.some(i => i.href === '/app/admin/marketplace'));
+    if (group) {
+      const enabled = await prisma.$queryRaw<{ok:boolean}[]>`SELECT true AS ok FROM loop_books.account WHERE org=${session.organizationId} AND owner_id=${session.userId}`.catch(() => []);
+      if (enabled.length) group.items.push({href:'/app/admin/accounting',label:'Accounting',icon:'chart',workspace:'ADMIN',requires:{resource:'intelligence',action:'view'}});
+    }
+  }
+  return groups;
 }
