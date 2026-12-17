@@ -5,11 +5,13 @@ import { teamLinks } from "./link-actions";
 type Link = { label: string; id: string; url: string };
 let practiceLinks: Link[] = [];
 export function LinkBox({
+  insert,
   manager = false,
   practice = false,
   library = false,
   phone = "",
 }: {
+  insert?: (url: string) => void;
   manager?: boolean;
   practice?: boolean;
   library?: boolean;
@@ -83,7 +85,7 @@ export function LinkBox({
   }
   return (
     <div ref={root}>
-      <h3>{library ? "Shared links" : "Text a document link"}</h3>
+      <h3>{library || insert ? "Shared links" : "Text a document link"}</h3>
       {library && manager && (
         <>
           <p>
@@ -116,7 +118,8 @@ export function LinkBox({
           <button
             type="button"
             onClick={() => {
-              if (library) void copy(l.url);
+              if (insert) insert(l.url);
+              else if (library) void copy(l.url);
               else {
                 M((msg.trim() + " " + l.url).trim());
                 C(false);
@@ -144,7 +147,7 @@ export function LinkBox({
       {!rows.length && !busy && (
         <p>Managers can save reusable links in Documents → Shared links.</p>
       )}
-      {!library && (
+      {!library && !insert && (
         <>
           <textarea
             aria-label="SMS message"

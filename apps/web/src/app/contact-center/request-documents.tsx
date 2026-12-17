@@ -1,22 +1,25 @@
 "use client";
-import { LinkBox } from "./link-box";
+import { Messages } from "./messages";
+import type { Item } from "./domain";
 import { useState } from "react";
 export function DocumentRequests({
-  phone = "",
+  contact,
   practice = false,
   initial = "",
   disabled = false,
 }: {
   initial?: string;
-  phone?: string;
+  contact?: Item;
   practice?: boolean;
   disabled?: boolean;
 }) {
   const [selected, change] = useState(initial.split(",").filter(Boolean));
   return (
     <details className="ccRequests">
-      <summary>SMS · Text a link or request documents</summary>
-      {!disabled && <LinkBox phone={phone} practice={practice} />}
+      <summary>SMS · Email · Request documents</summary>
+      {!disabled && contact && (
+        <Messages key={contact.id} contact={contact} practice={practice} />
+      )}
       <h3>Track outstanding documents</h3>
       {[
         ["license", "Driver’s license · upload"],

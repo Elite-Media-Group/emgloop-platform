@@ -1,0 +1,331 @@
+"use client";
+import { useState, useEffect, useRef } from "react";
+import type { Item } from "./domain";
+import { saveMessage, messageHistory, syncMessages } from "./message-actions";
+import {
+  type Channel,
+  type MessageRow,
+  address,
+  validate,
+} from "./message-policy";
+import { LinkBox } from "./link-box";
+import "./messages.css";
+const fake = new Map<string, MessageRow[]>();
+export function Messages({
+  contact,
+  practice = false,
+}: {
+  contact: Item;
+  practice?: boolean;
+}) {
+  const [channel, setChannel] = useState<Channel>(
+    !contact.phone && contact.email ? "email" : "sms",
+  );
+  const [history, H] = useState<Awaited<ReturnType<typeof messageHistory>>>();
+  const [drafts, D] = useState({
+    sms: { id: "", body: "", subject: "" },
+    email: { id: "", body: "", subject: "" },
+  });
+  const [confirmed, C] = useState(false),
+    [busy, B] = useState(false),
+    [note, N] = useState("");
+  const lock = useRef(false),
+    root = useRef<HTMLDivElement>(null);
+  const d = drafts[channel],
+    sms = channel === "sms",
+    label = sms ? "SMS" : "Email";
+  const to = address(channel, sms ? contact.phone : contact.email);
+  const blocked = contact.dnc
+    ? "Do not contact"
+    : !contact.owner
+      ? "Claim this contact first"
+      : !to
+        ? "Save a valid recipient first"
+        : (history?.[channel] ?? "Loading");
+  async function load() {
+    if (practice)
+      H({
+        rows: fake.get(contact.id) || [],
+        sms: "",
+        email: "",
+        error: "",
+        inbox: true,
+      });
+    else H(await messageHistory(contact.id));
+  }
+  useEffect(() => {
+    void load().catch(() => N("Unable to load this conversation."));
+  }, [contact.id, contact.phone, contact.email]);
+  function set(p: Partial<typeof d>) {
+    D((old) => ({ ...old, [channel]: { ...old[channel], ...p } }));
+    C(false);
+    N("");
+  }
+  async function act(action: "send" | "draft" | "sync") {
+    if (lock.current) return;
+    lock.current = true;
+    B(true);
+    N("");
+    try {
+      if (action === "sync") {
+        if (!practice) N(await syncMessages(contact.id, channel));
+        await load();
+        return;
+      }
+      const send = action === "send";
+      const m = {
+        ...d,
+        id: d.id || crypto.randomUUID(),
+        channel,
+        destination: to,
+        confirmed,
+      };
+      const invalid = validate(m);
+      if (invalid) {
+        N(invalid);
+        return;
+      }
+      const form = root.current?.closest("form");
+      const field = form?.querySelector<HTMLInputElement>(
+        sms ? "input[name=phone]" : "input[name=email]",
+      );
+      if (field && address(channel, field.value) !== to) {
+        N(
+          "The intake recipient changed. Save the contact before messaging the new address.",
+        );
+        return;
+      }
+      if (
+        send &&
+        (blocked ||
+          !confirmed ||
+          !window.confirm(
+            (practice ? "Simulate " : "Send ") +
+              label +
+              " to " +
+              to +
+              "?" +
+              (sms
+                ? " Test texts include the EMG Loop label and STOP instructions."
+                : "") +
+              "\n\n" +
+              (d.subject ? d.subject + "\n" : "") +
+              d.body,
+          ))
+      )
+        return;
+      D((old) => ({ ...old, [channel]: { ...old[channel], id: m.id } }));
+      if (practice) {
+        const row: MessageRow = {
+          ...m,
+          direction: "out",
+          state: send ? "Simulated" : "Draft",
+          at: new Date().toISOString(),
+        };
+        fake.set(contact.id, [
+          row,
+          ...(fake.get(contact.id) || []).filter((x) => x.id !== m.id),
+        ]);
+        N(send ? "Practice only. Nothing sent." : "Practice draft saved.");
+      } else {
+        const result = await saveMessage(contact.id, m, send);
+        N(result.message);
+        if (!result.ok) return;
+      }
+      if (send) {
+        C(false);
+        D((old) => ({ ...old, [channel]: { id: "", subject: "", body: "" } }));
+      }
+      await load();
+    } catch {
+      N("Could not verify the request. Check history before retrying.");
+    } finally {
+      B(false);
+      lock.current = false;
+    }
+  }
+  return (
+    <div
+      className="loopMessages"
+      ref={root}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && e.target instanceof HTMLInputElement)
+          e.preventDefault();
+      }}
+    >
+      <div className="spread">
+        <h3>Messages · {contact.name}</h3>
+        <small>
+          {practice
+            ? "Practice · local only"
+            : "Pilot · fictional content only"}
+        </small>
+      </div>
+      <fieldset disabled={busy}>
+        <div className="row">
+          {(["sms", "email"] as Channel[]).map((c) => (
+            <button
+              key={c}
+              type="button"
+              aria-pressed={channel === c}
+              className={channel === c ? "primary" : ""}
+              onClick={() => {
+                setChannel(c);
+                C(false);
+                N("");
+              }}
+            >
+              {c === "sms" ? "SMS" : "Email"}
+            </button>
+          ))}
+          <b>To · {to || "Missing or invalid"}</b>
+        </div>
+        {blocked && <p className="warn">{blocked}</p>}
+        {!practice && !sms && !history?.inbox && (
+          <p>
+            Replies go to the configured email inbox. Automatic import is off.
+          </p>
+        )}
+        {!sms && (
+          <label>
+            Subject
+            <input
+              maxLength={140}
+              value={d.subject}
+              onChange={(e) => set({ subject: e.target.value })}
+            />
+          </label>
+        )}
+        <div className="row">
+          {["Document request", "Signature", "Callback"].map((name, i) => (
+            <button
+              type="button"
+              key={name}
+              onClick={() =>
+                set({
+                  subject: sms ? "" : d.subject || name,
+                  body: [
+                    d.body,
+                    [
+                      "Please use this secure link to upload the requested documents.",
+                      "Please review and sign your paperwork using this secure link.",
+                      "What time and time zone work best for a return call?",
+                    ][i],
+                  ]
+                    .filter(Boolean)
+                    .join(" "),
+                })
+              }
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+        <label>
+          {label} message
+          <textarea
+            rows={4}
+            maxLength={sms ? 800 : 6000}
+            value={d.body}
+            placeholder="Write a message or paste an HTTPS link"
+            onChange={(e) => set({ body: e.target.value })}
+          />
+        </label>
+        <small>
+          {d.body.length} / {sms ? 800 : 6000} · Do not include case details,
+          IDs or medical information. Messages and links are stored in the CRM.
+        </small>
+        <details>
+          <summary>Insert a shared link</summary>
+          <LinkBox
+            practice={practice}
+            insert={(url) => set({ body: (d.body + " " + url).trim() })}
+          />
+        </details>
+        <label className="row">
+          <input
+            type="checkbox"
+            checked={confirmed}
+            onChange={(e) => C(e.target.checked)}
+          />
+          I verified this recipient and their permission for {label}.
+        </label>
+        <div className="row">
+          <button
+            type="button"
+            className="primary"
+            disabled={!confirmed || !!blocked || !d.body.trim()}
+            onClick={() => act("send")}
+          >
+            {practice ? "Simulate" : "Review & send"} {label}
+          </button>
+          <button
+            type="button"
+            disabled={!to || !d.body.trim() || contact.dnc || !contact.owner}
+            onClick={() => act("draft")}
+          >
+            Save draft
+          </button>
+          <button
+            type="button"
+            disabled={!d.body}
+            onClick={() =>
+              navigator.clipboard
+                .writeText(d.body)
+                .then(() => N("Copied."))
+                .catch(() => N("Select the message text to copy."))
+            }
+          >
+            Copy
+          </button>
+        </div>
+        <p role="status">{busy ? "Working…" : note || history?.error}</p>
+        <div className="spread">
+          <h3>Recent conversation</h3>
+          <button type="button" onClick={() => act("sync")}>
+            {practice ? "Refresh" : "Sync " + label}
+          </button>
+        </div>
+        {!practice && (
+          <small>
+            Sync checks recent provider updates for the selected channel.
+            Incoming content is unverified. Never open unexpected links.
+          </small>
+        )}
+        {history?.rows.length === 0 && <p>No messages yet.</p>}
+        {history?.rows.map((r) => (
+          <div className={"msgLine " + r.direction} key={r.id}>
+            <small>
+              {r.channel.toUpperCase()} ·{" "}
+              {r.direction === "in" ? "Incoming" : "Outgoing"} · {r.state} ·{" "}
+              {new Date(r.at).toLocaleString()}
+            </small>
+            {r.subject && <b>{r.subject}</b>}
+            <p>{r.body}</p>
+            {r.state === "Draft" && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (
+                    drafts[r.channel].body &&
+                    !confirm("Replace the open text with this saved draft?")
+                  )
+                    return;
+                  setChannel(r.channel);
+                  C(false);
+                  N("");
+                  D((old) => ({
+                    ...old,
+                    [r.channel]: { id: r.id, body: r.body, subject: r.subject },
+                  }));
+                }}
+              >
+                Resume draft
+              </button>
+            )}
+          </div>
+        ))}
+      </fieldset>
+    </div>
+  );
+}

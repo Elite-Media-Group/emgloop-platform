@@ -23,6 +23,7 @@ export type Session = {
 const norm = (s: string) => s.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
 import { extra } from "./screening";
 export default function AgentDesk({
+  createContact,
   phonePanel,
   desk,
   recoveryKey,
@@ -31,6 +32,10 @@ export default function AgentDesk({
   save,
   discard,
 }: {
+  createContact?: (
+    p: Input,
+    callback: (x: import("./domain").Item) => void,
+  ) => Promise<boolean | undefined>;
   phonePanel: HTMLDivElement | null;
   desk: Desk;
   recoveryKey?: string;
@@ -64,7 +69,7 @@ export default function AgentDesk({
     [error, warn] = useState(""),
     [page, tab] = useState(draft?.page || 0);
   const { caller, started, ended, call } = session;
-  const [initial] = useState(() => {
+  const [initial, setInitial] = useState(() => {
     if (session.outbound)
       return desk.items.find((x) => x.id === session.outbound);
     if (draft) return desk.items.find((x) => x.id === draft.contact);
@@ -224,13 +229,13 @@ export default function AgentDesk({
   }
   useEffect(() => {
     store();
-  }, [answers, details, flag, page, ended, result, name, pending]);
+  }, [initial, answers, details, flag, page, ended, result, name, pending]);
   useEffect(() => {
     const t = setInterval(() => {
       if (!ended) store();
     }, 15000);
     return () => clearInterval(t);
-  }, [answers, details, flag, page, ended, result, name, pending]);
+  }, [initial, answers, details, flag, page, ended, result, name, pending]);
   const seconds = Math.floor(((ended || now) - started) / 1000);
   const schedule = ["Callback requested", "Appointment booked"].includes(
     result,
@@ -417,12 +422,62 @@ export default function AgentDesk({
                 />
               </details>
             ) : (
-              <p>
-                New caller · Save this call to create the customer before
-                attaching files. You can prepare requests below.
-              </p>
+              <div>
+                <p>
+                  Save verified contact details to message this caller or upload
+                  files during the call. The contact stays in the CRM even if
+                  you discard this intake.
+                </p>
+                {createContact && (
+                  <button
+                    disabled={busy || !!pending[0]}
+                    type="button"
+                    onClick={async () => {
+                      if (!root.current) return;
+                      const v = form(root.current);
+                      if (
+                        !name.trim() ||
+                        !(v.phone?.trim() || v.email?.trim())
+                      ) {
+                        warn("Enter a name and a phone or email first.");
+                        return;
+                      }
+                      if (
+                        !confirm(
+                          "Create this CRM contact now? Verify the caller and destination first.",
+                        )
+                      )
+                        return;
+                      wait(true);
+                      warn("");
+                      try {
+                        const ok = await createContact(
+                          {
+                            op: "new",
+                            name,
+                            phone: v.phone || "",
+                            email: v.email || "",
+                            source: source?.source || "Inbound phone",
+                            value: "0",
+                          },
+                          setInitial,
+                        );
+                        if (!ok)
+                          warn(
+                            "Check the workspace message and existing contacts before retrying.",
+                          );
+                      } finally {
+                        wait(false);
+                      }
+                    }}
+                  >
+                    Save contact for SMS, email & files
+                  </button>
+                )}
+              </div>
             )}
             <DocumentRequests
+              contact={initial}
               practice={!!desk.practice}
               initial={draft?.values.requestedDocs}
               disabled={!!initial?.dnc}
