@@ -386,7 +386,7 @@ describe('the public legal pages', () => {
 
   it('publishes EMG SMS pilot consent and disclosure requirements', () => {
     assert.match(privacy, /EMG Loop SMS pilot privacy/);
-    assert.match(privacy, /do not sell or share SMS opt-in data/);
+    assert.match(privacy, /do not sell or share your SMS opt-in data or personal information with third parties for marketing purposes/);
     assert.match(terms, /EMG Loop SMS pilot terms/);
     assert.match(terms, /Message and data rates may apply/);
     assert.match(terms, /Reply STOP to opt out at any time. Reply HELP for help/);
