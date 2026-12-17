@@ -56,6 +56,7 @@ export default function Workspace({
   initial: Desk;
   recoveryKey?: string;
 }) {
+  const [phonePanel, setPhonePanel] = useState<HTMLDivElement | null>(null);
   const [restoring, restore] = useState(!!recoveryKey);
   useEffect(() => {
     if (!recoveryKey) return;
@@ -891,6 +892,7 @@ export default function Workspace({
     >
       {d.voicePilot && !d.practice && write && (
         <TestPhone
+          panelRef={setPhonePanel}
           items={items}
           begin={begin}
           finish={finish}
@@ -903,6 +905,7 @@ export default function Workspace({
       {session && (
         <div hidden={page !== "Calls" || !!selected}>
           <AgentDesk
+            phonePanel={phonePanel}
             key={session.key}
             recoveryKey={recoveryKey}
             session={session}
