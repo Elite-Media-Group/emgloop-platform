@@ -6,6 +6,12 @@ export type Line = {
   amount: number;
   description: string;
 };
+export type CenterSource = {
+  firm: string;
+  period: string;
+  revision: number;
+  firmRevision: number;
+};
 export type Invoice = {
   id: string;
   customer: string;
@@ -16,6 +22,8 @@ export type Invoice = {
   total: number;
   open: number;
   lines: Line[];
+  center?: CenterSource;
+  ach?: boolean;
 };
 export type ReportRow = {
   name: string;
@@ -133,6 +141,8 @@ export function draft(input: Invoice, book: Snapshot): Invoice {
     name: book.customers[customer]!,
     num: "",
     id: "",
+    ...(input.center ? { center: input.center } : {}),
+    ...(input.ach === true ? { ach: true } : {}),
   };
 }
 export function matches(a: Invoice, b: Invoice) {
@@ -148,6 +158,7 @@ export function invoiceBody(x: Invoice, id: string) {
     TxnDate: x.date,
     DueDate: x.due,
     PrivateNote: "Loop draft " + id,
+    ...(x.ach ? { AllowOnlineACHPayment: true, AllowOnlineCreditCardPayment: false } : {}),
     Line: x.lines.map((l) => ({
       Amount: l.amount,
       Description: l.description,
