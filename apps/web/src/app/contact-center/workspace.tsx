@@ -615,6 +615,11 @@ export default function Workspace({
                   {edit && (
                     <ContactFiles
                       key={x.id}
+                      intakes={selectedEvents.filter(
+                        (e) =>
+                          e.kind === "Intake saved" ||
+                          (e.kind === "Call logged" && !!e.detail.intake),
+                      )}
                       item={x.id}
                       practice={!!d.practice}
                     />
@@ -684,6 +689,11 @@ export default function Workspace({
                   )}
                   {activity(selectedEvents)}
                 </>
+              )}
+              {tab === "Intake" && (
+                <button type="button" onClick={() => T("Documents")}>
+                  Customer files →
+                </button>
               )}
               {tab === "Intake" && (
                 <form
@@ -1116,6 +1126,15 @@ export default function Workspace({
                 <button onClick={() => go("Contacts")}>
                   Choose a contact to schedule →
                 </button>
+              </section>
+            )}
+            {page === "Documents" && write && (
+              <section>
+                <ContactFiles
+                  item="company"
+                  manager={manager}
+                  practice={!!d.practice}
+                />
               </section>
             )}
             {["Intake", "Documents"].includes(page) && (
