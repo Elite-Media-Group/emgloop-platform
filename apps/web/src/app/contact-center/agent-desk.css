@@ -1,0 +1,61 @@
+.cc-portal .cc-intake {
+  display: block;
+  margin: 14px 0;
+}
+.cc-intake .cc-call-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: linear-gradient(118deg, #122942, #006663);
+  color: white;
+  border-radius: 14px;
+  padding: 18px 23px;
+  margin-bottom: 16px;
+}
+.cc-intake .cc-call-title h2,
+.cc-intake .cc-call-title small {
+  color: white;
+  margin: 0;
+}
+.cc-intake .cc-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 18px;
+}
+.cc-intake label,
+.cc-intake textarea,
+.cc-intake details,
+.cc-intake section button {
+  margin-top: 12px;
+}
+.cc-intake .cc-captions {
+  padding-top: 18px;
+  margin-top: 16px;
+  border-top: 1px solid #dde6ec;
+}
+.cc-intake summary {
+  cursor: pointer;
+  color: #006963;
+}
+.cc-intake section p {
+  font-size: 14px;
+  line-height: 1.55;
+}
+.cc-portal .cc-transcript {
+  white-space: pre-wrap;
+  max-height: 320px;
+  overflow: auto;
+}
+.cc-portal .cc-answer-controls {
+  position: sticky;
+  top: 6px;
+  z-index: 5;
+  border: 1px solid #73c8bc;
+}
+@media (max-width: 1000px) {
+  .cc-intake .cc-columns {
+    display: block;
+  }
+}

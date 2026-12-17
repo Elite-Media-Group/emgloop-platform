@@ -128,6 +128,9 @@ export type Entry = {
     note?: string;
     outcome?: string;
     seconds?: number;
+    session?: string;
+    intake?: string[][];
+    transcript?: string;
     direction?: string;
     score?: number;
     from?: string;

@@ -1,0 +1,352 @@
+"use client";
+import type { Call } from "@twilio/voice-sdk";
+import { useState, useEffect } from "react";
+import { type Desk, type Input, templates, level } from "./domain";
+import { duration, form, when } from "./ui";
+import Captions from "./captions";
+import "./agent-desk.css";
+export type Session = {
+  caller: string;
+  started: number;
+  ended?: number;
+  key: string;
+  call?: Call;
+};
+const norm = (s: string) => s.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
+const extra = [
+  "Who is calling?",
+  "State of residence",
+  "Language or accessibility needs",
+  "Safe callback and voicemail preference",
+  "SSDI, SSI or both?",
+  "Last worked and current work status",
+  "Notice received or hearing scheduled?",
+  "Records to request via secure channel",
+];
+export default function AgentDesk({
+  desk,
+  session,
+  finish,
+  save,
+  discard,
+}: {
+  desk: Desk;
+  session: Session;
+  finish: () => void;
+  save: (p: Input) => Promise<boolean | undefined>;
+  discard: () => void;
+}) {
+  const [now, tick] = useState(Date.now()),
+    [busy, wait] = useState(false),
+    [result, choose] = useState(""),
+    [flag, alertFlag] = useState(false),
+    [error, warn] = useState(""),
+    [page, tab] = useState(0);
+  const { caller, started, ended, call } = session;
+  const [initial] = useState(() => {
+    const rows = desk.items.filter(
+      (x) => norm(caller) && norm(x.phone) === norm(caller),
+    );
+    return rows.length === 1 ? rows[0] : undefined;
+  });
+  const [questions] = useState(
+    () => desk.firm.settings.questions ?? templates[desk.firm.vertical]!,
+  );
+  const ssdi = desk.firm.vertical === "SSDI law";
+  const [answers, answer] = useState<Record<string, string>>({
+    ...initial?.answers,
+  });
+  const [details, setDetails] = useState<Record<string, string>>({});
+  const history = desk.events
+    .filter((e) => initial && e.item === initial.id)
+    .slice(0, 3);
+  useEffect(() => {
+    const leave = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = true;
+    };
+    window.addEventListener("beforeunload", leave);
+    const t = setInterval(() => tick(Date.now()), 1000);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener("beforeunload", leave);
+    };
+  }, []);
+  const seconds = Math.floor(((ended || now) - started) / 1000);
+  const schedule = ["Callback requested", "Appointment booked"].includes(
+    result,
+  );
+  const list = page === 0 ? questions : extra;
+  const done = questions.filter((q) => answers[q]?.trim()).length;
+  return (
+    <form
+      className="cc-intake"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (!ended || busy) return;
+        const v = form(e.currentTarget);
+        const note = [
+          flag ? "Priority • Attorney review requested" : "",
+          ...Object.entries(details)
+            .filter(([, value]) => value.trim())
+            .map(([q, value]) => q + " — " + value),
+          v.note,
+        ]
+          .filter(Boolean)
+          .join("\n");
+        const req: Input = {
+          op: "wrap",
+          name: v.name!,
+          phone: v.phone!,
+          email: v.email!,
+          id: initial?.id || "",
+          rev: String(initial?.revision || 0),
+          session: session.key,
+          seconds: String(seconds),
+          outcome: result,
+          note,
+          template: JSON.stringify(questions),
+          at: schedule ? new Date(v.at!).toISOString() : "",
+          consent: v.consent || "",
+          transcript: v.include === "yes" ? v.draft || "" : "",
+        };
+        questions.forEach((q, i) => (req["q" + i] = answers[q] || ""));
+        wait(true);
+        warn("");
+        try {
+          if (!(await save(req)))
+            warn("Intake not saved. Review the message below and retry.");
+        } finally {
+          wait(false);
+        }
+      }}
+    >
+      <div className="cc-call-title">
+        <div>
+          <small>
+            {desk.practice ? "PRACTICE" : "INBOUND"} · {desk.firm.vertical}
+          </small>
+          <h2>
+            {ended ? "Complete intake" : initial?.name || "New caller"} ·{" "}
+            {duration(seconds)}
+          </h2>
+        </div>
+        <div>
+          {initial ? "Returning caller" : "New contact"} · {caller}
+        </div>
+        {desk.practice && !ended && (
+          <button type="button" onClick={finish}>
+            End practice call
+          </button>
+        )}
+      </div>
+      <div className="cc-columns">
+        <div>
+          <section>
+            <h2>1 · Confirm caller details</h2>
+            <p>
+              “Thank you for calling{" "}
+              {desk.firm.settings.brand || desk.firm.name}. Who am I speaking
+              with, and what is the best number if we get disconnected?”
+            </p>
+            {initial && (
+              <p className="warn">
+                Confirm identity before discussing prior activity. Caller ID
+                alone is insufficient.
+              </p>
+            )}
+            {initial?.dnc && (
+              <p role="alert">
+                Do not contact. Refer this record to a manager.
+              </p>
+            )}
+            <div className="fields">
+              <label>
+                Full name
+                <input
+                  name="name"
+                  required
+                  maxLength={100}
+                  defaultValue={initial?.name}
+                />
+              </label>
+              <label>
+                Phone
+                <input
+                  name="phone"
+                  type="tel"
+                  maxLength={32}
+                  defaultValue={
+                    initial?.phone || (norm(caller).length >= 7 ? caller : "")
+                  }
+                />
+              </label>
+            </div>
+            <label>
+              Work or personal email · optional
+              <input
+                name="email"
+                type="email"
+                maxLength={190}
+                defaultValue={initial?.email}
+              />
+            </label>
+            {initial && (
+              <details>
+                <summary>Recent contact history</summary>
+                {history.map((e) => (
+                  <p key={e.id}>
+                    {when(e.at)} · {e.kind} ·{" "}
+                    {e.detail.outcome || e.detail.title}
+                  </p>
+                ))}
+              </details>
+            )}
+          </section>
+          <section>
+            <div className="spread">
+              <h2>2 · Guided intake</h2>
+              <span className="pill">
+                {done} / {questions.length} answered
+              </span>
+            </div>
+            {ssdi && (
+              <>
+                <p>
+                  Check for a denial, hearing or deadline first. Flag
+                  time-sensitive notices for the firm. Never promise eligibility
+                  or a filing date.
+                </p>
+                <div className="tabs">
+                  {["Firm questions", "Additional screening"].map((x, i) => (
+                    <button
+                      type="button"
+                      key={x}
+                      className={page === i ? "on" : ""}
+                      onClick={() => tab(i)}
+                    >
+                      {x}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+            {list.map((q) => (
+              <label key={q}>
+                {q}
+                <input
+                  maxLength={page === 0 ? 1000 : 180}
+                  value={(page === 0 ? answers : details)[q] || ""}
+                  onChange={(e) =>
+                    (page === 0 ? answer : setDetails)({
+                      ...(page === 0 ? answers : details),
+                      [q]: e.target.value,
+                    })
+                  }
+                />
+              </label>
+            ))}
+            <label className="row">
+              <input
+                type="checkbox"
+                checked={flag}
+                onChange={(e) => {
+                  alertFlag(e.target.checked);
+                  if (e.target.checked && !result) choose("Needs review");
+                }}
+              />
+              Flag for priority review
+            </label>
+            {flag && (
+              <p className="warn">
+                Escalate to the assigned reviewer now. Saving records the flag
+                without sending a notification.
+              </p>
+            )}
+          </section>
+        </div>
+        <div>
+          <section>
+            <h2>3 · Agent notes</h2>
+            <textarea
+              rows={5}
+              maxLength={2000}
+              name="note"
+              aria-label="Agent notes"
+              placeholder="What happened? What did you promise? Who owns the next step?"
+            />
+            <small>
+              Pilot only. Use fictional information. No SSNs, medical records or
+              confidential case details.
+            </small>
+            {desk.practice ? (
+              <p>Practice has no audio stream.</p>
+            ) : level(desk.firm, new Date().toISOString()) > 0 ? (
+              <Captions call={call} ended={!!ended} started={started} />
+            ) : (
+              <p>Transcription requires Professional or Enterprise.</p>
+            )}
+          </section>
+          <section>
+            <h2>4 · Next step</h2>
+            <label>
+              Outcome
+              <select
+                required
+                value={result}
+                onChange={(e) => choose(e.target.value)}
+              >
+                <option disabled value="">
+                  Choose outcome
+                </option>
+                {[
+                  "Spoke with contact",
+                  "Needs review",
+                  "Callback requested",
+                  "Appointment booked",
+                  "Do not contact",
+                ].map((x) => (
+                  <option key={x}>{x}</option>
+                ))}
+              </select>
+            </label>
+            {schedule && (
+              <label>
+                When · {Intl.DateTimeFormat().resolvedOptions().timeZone}
+                <input required type="datetime-local" name="at" />
+              </label>
+            )}
+            <p>
+              {ended
+                ? "Review before saving. This updates the contact, intake answers, timeline and any scheduled task."
+                : "Confirm the next step with the caller. Your draft stays open after hang-up."}
+            </p>
+            {error && <p role="alert">{error}</p>}
+            <button
+              className="primary"
+              disabled={!ended || busy || initial?.dnc}
+              type="submit"
+            >
+              {busy
+                ? "Saving…"
+                : desk.practice
+                  ? "Save practice intake"
+                  : "Complete & save to CRM"}
+            </button>
+            {ended && (
+              <button
+                disabled={busy}
+                type="button"
+                onClick={() => {
+                  if (confirm("Discard this unsaved intake?")) discard();
+                }}
+              >
+                Discard intake
+              </button>
+            )}
+          </section>
+        </div>
+      </div>
+    </form>
+  );
+}

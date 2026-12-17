@@ -1,4 +1,6 @@
 "use client";
+import AgentDesk, { type Session } from "./agent-desk";
+import { wrap } from "./wrap";
 import TestPhone from "./test-phone";
 import AudioCheck from "./audio-check";
 import Billing from "./billing";
@@ -43,6 +45,20 @@ function Clock({ at }: { at: string }) {
   return <b>{duration(Math.max(0, Math.floor((now - order(at)) / 1000)))}</b>;
 }
 export default function Workspace({ initial }: { initial: Desk }) {
+  const [session, setSession] = useState<Session | null>(null);
+  function begin(s: Session) {
+    M("");
+    N("");
+    I("");
+    P("Calls");
+    setSession(s);
+    window.scrollTo(0, 0);
+  }
+  function finish() {
+    setSession((s) =>
+      s && !s.ended ? { ...s, ended: Date.now(), call: undefined } : s,
+    );
+  }
   const [d, D] = useState(initial),
     [page, P] = useState("Overview"),
     [filter, F] = useState(""),
@@ -157,7 +173,7 @@ export default function Workspace({ initial }: { initial: Desk }) {
             },
           });
         } else {
-          const { item, e } = transition(
+          const { item, e } = (p.op === "wrap" ? wrap : transition)(
             d,
             req,
             new Date().toISOString(),
@@ -181,6 +197,14 @@ export default function Workspace({ initial }: { initial: Desk }) {
         await refresh();
       }
       M("");
+      if (p.op === "wrap") {
+        setSession(null);
+        I(key);
+        T("Timeline");
+        P("Contacts");
+        N(d.practice ? "Saved in practice only." : "Intake saved to CRM.");
+        return true;
+      }
       if (key && p.op === "new") I(key);
       if (["call", "new", "note", "qa", "task", "intake"].includes(p.op!))
         T("Timeline");
@@ -266,6 +290,22 @@ export default function Workspace({ initial }: { initial: Desk }) {
                 {e.detail.title}{" "}
                 {e.detail.from && e.detail.from + " → " + e.detail.to}
               </small>
+              {e.detail.intake && (
+                <details>
+                  <summary>Intake answers</summary>
+                  {e.detail.intake.map(([q, a]) => (
+                    <p key={q}>
+                      <b>{q}</b> · {a || "Not answered"}
+                    </p>
+                  ))}
+                </details>
+              )}
+              {e.detail.transcript && (
+                <details>
+                  <summary>Reviewed transcript</summary>
+                  <p className="cc-transcript">{e.detail.transcript}</p>
+                </details>
+              )}
               {e.detail.note && <p className="note">{e.detail.note}</p>}
             </div>
             {manager && tier === 2 && e.kind === "Call logged" && x && (
@@ -733,8 +773,8 @@ export default function Workspace({ initial }: { initial: Desk }) {
           </div>
           {!d.practice && (
             <small>
-              Pilot · Manual call logging. Do not enter confidential case
-              details, medical records or identification numbers.
+              Pilot · Complete intake after hang-up. Do not enter confidential
+              case details, medical records or identification numbers.
             </small>
           )}
         </>
@@ -743,9 +783,25 @@ export default function Workspace({ initial }: { initial: Desk }) {
       {d.voicePilot && !d.practice && write && (
         <TestPhone
           items={items}
+          begin={begin}
+          finish={finish}
+          wrapping={!!session?.ended}
           open={open}
           visible={page === "Calls" && !selected}
           available={me.presence === "Available"}
+        />
+      )}
+      {session && (
+        <AgentDesk
+          key={session.key}
+          session={session}
+          desk={d}
+          finish={finish}
+          save={send}
+          discard={() => {
+            setSession(null);
+            N("");
+          }}
         />
       )}
       {message && !modal && (
@@ -753,7 +809,7 @@ export default function Workspace({ initial }: { initial: Desk }) {
           {message} <button onClick={() => N("")}>Dismiss</button>
         </div>
       )}
-      <fieldset disabled={busy}>
+      <fieldset hidden={!!session} disabled={busy || !!session}>
         {selected ? (
           panel(selected)
         ) : (
@@ -772,7 +828,7 @@ export default function Workspace({ initial }: { initial: Desk }) {
                     " overdue"
                   : page === "Calls"
                     ? d.voicePilot
-                      ? "Inbound test line · manual logging"
+                      ? "Inbound test line · guided intake"
                       : "Check your headset and log external calls"
                     : page === "Schedule"
                       ? "Times use this device’s local time zone."
@@ -1017,6 +1073,23 @@ export default function Workspace({ initial }: { initial: Desk }) {
             )}
             {page === "Calls" && (
               <>
+                {d.practice && (
+                  <section>
+                    <h2>Practice a caller intake</h2>
+                    <button
+                      className="primary"
+                      onClick={() =>
+                        begin({
+                          caller: "+12025550199",
+                          started: Date.now(),
+                          key: crypto.randomUUID(),
+                        })
+                      }
+                    >
+                      Start practice call
+                    </button>
+                  </section>
+                )}
                 <AudioCheck />
                 <section>
                   <h2>External calls</h2>
