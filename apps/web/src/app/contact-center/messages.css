@@ -1,0 +1,48 @@
+.center-app .loopMessages {
+  background: #f5f9fb;
+  padding: 16px;
+  border: 1px solid #ccdee6;
+  border-radius: 14px;
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+.center-app .loopMessages fieldset {
+  padding: 0;
+  border: none;
+  min-width: 0;
+  margin: 0;
+}
+.center-app .loopMessages .row {
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+.center-app .loopMessages textarea {
+  width: 100%;
+  min-height: 100px;
+  resize: vertical;
+}
+.center-app .loopMessages summary {
+  cursor: pointer;
+  padding: 10px 0;
+  color: #006d6a;
+  font-weight: 600;
+}
+.center-app .loopMessages .msgLine {
+  border-left: 3px solid #407aa3;
+  background: white;
+  border-radius: 6px;
+  padding: 10px;
+  margin-top: 10px;
+}
+.center-app .loopMessages .msgLine.in {
+  border-color: #008372;
+}
+.center-app .loopMessages .msgLine p {
+  white-space: pre-wrap;
+  margin: 5px 0;
+}
+.center-app .loopMessages small {
+  display: block;
+  line-height: 1.5;
+}

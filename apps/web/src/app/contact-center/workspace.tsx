@@ -1,5 +1,6 @@
 "use client";
 import "./shift.css";
+import { Messages } from "./messages";
 import { LinkBox } from "./link-box";
 import { DocumentRequests } from "./request-documents";
 import ContactFiles from "./contact-files";
@@ -251,7 +252,7 @@ export default function Workspace({
       } else location.reload();
     }
   }
-  async function send(p: Input, x?: Item) {
+  async function send(p: Input, x?: Item, created?: (item: Item) => void) {
     if (lock.current) return;
     lock.current = true;
     B(true);
@@ -326,6 +327,7 @@ export default function Workspace({
                   crypto.randomUUID(),
                 );
           key = item.id;
+          if (created) created(item);
           D({
             ...d,
             items: [item, ...d.items.filter((x) => x.id !== item.id)],
@@ -340,8 +342,18 @@ export default function Workspace({
         }
         if ("code" in r && typeof r.code === "string" && r.code) C(r.code);
         if ("item" in r && typeof r.item === "string" && r.item) key = r.item;
-        await refresh();
+        if (created) {
+          const updated = await refreshDesk();
+          const inserted = updated?.items.find((x) => x.id === key);
+          if (!inserted || !updated) {
+            N("Check Contacts before retrying.");
+            return;
+          }
+          D(updated);
+          created(inserted);
+        } else await refresh();
       }
+      if (created) return true;
       M("");
       if (p.op === "wrap") {
         setSession(null);
@@ -653,7 +665,7 @@ export default function Workspace({
           )}
           {edit && <button onClick={() => T("Documents")}>Upload files</button>}
           {edit && !x.dnc && (
-            <button onClick={() => T("Intake")}>Intake & SMS</button>
+            <button onClick={() => T("Intake")}>Intake & messages</button>
           )}
           {edit && <button onClick={() => show("Edit contact")}>Edit</button>}
           {self && !x.dnc && !x.active && (
@@ -705,7 +717,13 @@ export default function Workspace({
           <div>
             <section>
               <div className="tabs">
-                {["Timeline", "Intake", "Follow-ups", "Documents"].map((t) => (
+                {[
+                  "Timeline",
+                  "Intake",
+                  "Follow-ups",
+                  "Documents",
+                  ...(write ? ["Messages"] : []),
+                ].map((t) => (
                   <button
                     className={t === tab ? "on" : ""}
                     key={t}
@@ -715,6 +733,9 @@ export default function Workspace({
                   </button>
                 ))}
               </div>
+              {tab === "Messages" && write && (
+                <Messages key={x.id} contact={x} practice={!!d.practice} />
+              )}
               {tab === "Documents" && (
                 <>
                   {edit && (
@@ -835,7 +856,7 @@ export default function Workspace({
                     </details>
                   )}
                   {edit && !x.dnc && (
-                    <DocumentRequests phone={x.phone} practice={!!d.practice} />
+                    <DocumentRequests contact={x} practice={!!d.practice} />
                   )}
                   {questions.map((q, i) => (
                     <Field
@@ -1112,6 +1133,7 @@ export default function Workspace({
             desk={d}
             finish={finish}
             save={send}
+            createContact={(p, callback) => send(p, undefined, callback)}
             discard={() => {
               setSession(null);
               N("");
@@ -1440,8 +1462,8 @@ export default function Workspace({
                 <section>
                   <h2>Customer actions</h2>
                   <p>
-                    Select a contact for uploads and SMS. Use fictional files
-                    only. Texts open in a connected SMS app.
+                    Select a contact for uploads, SMS and email. Pilot only. Use
+                    fictional content and approved test recipients.
                   </p>
                   <div className="row">
                     <button onClick={() => show("New contact")}>
@@ -1451,7 +1473,7 @@ export default function Workspace({
                       Find customer files
                     </button>
                     <button onClick={() => go("Intake")}>
-                      Choose contact for SMS
+                      Choose contact for SMS or email
                     </button>
                   </div>
                 </section>
@@ -1483,7 +1505,7 @@ export default function Workspace({
                     >
                       {page === "Documents" && write
                         ? "Upload or view files"
-                        : "Open intake & SMS"}{" "}
+                        : "Open intake & messages"}{" "}
                       →
                     </button>
                   </div>
@@ -1503,6 +1525,38 @@ export default function Workspace({
             {page === "Conversations" && (
               <section>
                 {toolbar}
+                {write && (
+                  <>
+                    <h2>SMS & email</h2>
+                    {list.map((x) => (
+                      <div className="line" key={x.id}>
+                        <div className="grow">{contact(x)}</div>
+                        {x.dnc ? (
+                          "Do not contact"
+                        ) : !x.owner ? (
+                          <button onClick={() => send({ op: "claim" }, x)}>
+                            Claim first
+                          </button>
+                        ) : null}
+                        <button
+                          onClick={() => {
+                            open(x);
+                            T("Messages");
+                          }}
+                        >
+                          Open messages →
+                        </button>
+                      </div>
+                    ))}
+                    {!list.length && (
+                      <p>
+                        No matching contacts. Add a contact or claim one in the
+                        work queue.
+                      </p>
+                    )}
+                  </>
+                )}
+                <h2>Recent calls and notes</h2>
                 {activity(
                   events.filter(
                     (e) =>
