@@ -72,6 +72,7 @@ export type Member = {
   presence: string;
   active: boolean;
   joined: boolean;
+  enrolled?: boolean;
   email?: string;
 };
 export type Settings = {
@@ -96,6 +97,9 @@ export type Firm = {
 };
 export type Item = {
   archived?: boolean;
+  priorityReview?: { at: string; by: string; accepted?: string };
+  intakeState?: "Draft" | "Complete";
+  screening?: Record<string, string>;
   id: string;
   revision: number;
   name: string;
@@ -134,6 +138,7 @@ export type Entry = {
     session?: string;
     attribution?: import("./sources").Attribution;
     intake?: string[][];
+    screening?: string[][];
     transcript?: string;
     direction?: string;
     score?: number;
@@ -291,7 +296,10 @@ export function transition(d: Desk, p: Input, now: string, id: string) {
   };
   function task(title: string, at: string, kind: string) {
     check(!item.dnc, "Contact is marked do not contact.");
-    check(Number.isFinite(Date.parse(at)), "Choose a date and time.");
+    check(
+      Number.isFinite(Date.parse(at)) && Date.parse(at) > Date.parse(now),
+      "Choose a future date and time.",
+    );
     check(item.tasks.length < 250, "Task limit reached.");
     item.tasks.push({
       id,
@@ -302,7 +310,7 @@ export function transition(d: Desk, p: Input, now: string, id: string) {
     });
   }
   check(
-    !item.archived || p.op === "restore",
+    !item.archived || p.op === "restore" || (manager && p.op === "qa"),
     "Ask a manager to restore this contact first.",
   );
   switch (p.op) {
@@ -313,6 +321,12 @@ export function transition(d: Desk, p: Input, now: string, id: string) {
         "Manager access required or contact changed.",
       );
       check(!item.active, "Finish the active session first.");
+      check(
+        p.op !== "archive" ||
+          !item.priorityReview ||
+          item.priorityReview.accepted,
+        "Acknowledge the priority review first.",
+      );
       item.archived = p.op === "archive";
       e.kind = item.archived ? "Contact removed" : "Contact restored";
       break;
@@ -333,7 +347,7 @@ export function transition(d: Desk, p: Input, now: string, id: string) {
         "Check email.",
       );
       item.source = val(p.source ?? "Direct", 80, true);
-      item.value = number(p.value || "0");
+      if (manager) item.value = number(p.value ?? String(item.value));
       const norm = (s: string) =>
         s.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
       check(
@@ -353,9 +367,13 @@ export function transition(d: Desk, p: Input, now: string, id: string) {
       check(
         !owner ||
           d.members.some(
-            (x) => x.active && x.id === owner && x.role !== "Observer",
+            (x) =>
+              x.active &&
+              (x.joined || x.id === me.id) &&
+              x.id === owner &&
+              x.role !== "Observer",
           ),
-        "Select an active assignee.",
+        "Choose an activated team member.",
       );
       check(
         !item.active || owner === item.owner,
@@ -407,7 +425,15 @@ export function transition(d: Desk, p: Input, now: string, id: string) {
         item.answers[q] = val(p["q" + i] ?? "", 1000);
       });
       requestedDocuments(item, p.requestedDocs, id);
-      e.kind = "Intake saved";
+      const complete = qs.every((q) => !!item.answers[q]?.trim());
+      check(
+        complete || p.mode !== "complete",
+        "Answer each question or save as a draft.",
+      );
+      item.intakeState = complete && p.mode !== "draft" ? "Complete" : "Draft";
+      e.kind =
+        item.intakeState === "Complete" ? "Intake saved" : "Intake draft saved";
+      e.detail.intake = qs.map((q) => [q, item.answers[q] || ""]);
       break;
     }
     case "note":
@@ -422,7 +448,20 @@ export function transition(d: Desk, p: Input, now: string, id: string) {
       if (kind === "Appointment") item.stage = "Booked";
       break;
     }
+    case "acceptReview": {
+      check(
+        manager && item.priorityReview && !item.priorityReview.accepted,
+        "Open manager review required.",
+      );
+      item.priorityReview.accepted = me.id;
+      e.kind = "Priority review acknowledged";
+      break;
+    }
     case "done": {
+      check(
+        !!item.owner,
+        "Claim or assign this contact before completing the task.",
+      );
       const t = item.tasks.find((x) => x.id === p.task && !x.done);
       check(t, "Already completed.");
       t.done = true;

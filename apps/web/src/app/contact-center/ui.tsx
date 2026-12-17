@@ -351,7 +351,12 @@ export function Team({
           <div className="grow">
             <b>{m.name}</b>
             <small>
-              {m.role} {m.email}
+              {m.role} {m.email}{" "}
+              {m.enrolled !== undefined
+                ? m.enrolled
+                  ? " · Phone enrolled"
+                  : " · No phone slot"
+                : ""}
             </small>
           </div>
           <span className="pill">

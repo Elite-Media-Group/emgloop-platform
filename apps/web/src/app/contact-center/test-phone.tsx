@@ -11,6 +11,7 @@ import type { Session } from "./agent-desk";
 import type { Item } from "./domain";
 const digits = (s: string) => s.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
 export default function TestPhone({
+  onStatus,
   target,
   panelRef,
   items,
@@ -21,6 +22,7 @@ export default function TestPhone({
   visible,
   available,
 }: {
+  onStatus?: (s: string) => void;
   target?: Item;
   panelRef: (node: HTMLDivElement | null) => void;
   items: Item[];
@@ -244,6 +246,9 @@ export default function TestPhone({
   useEffect(() => {
     if (!available && state === "Ready") stop();
   }, [available, state]);
+  useEffect(() => {
+    onStatus?.(wrapping ? "Wrap-up" : state);
+  }, [state, wrapping, onStatus]);
   const matches = digits(caller)
     ? items.filter((i) => digits(i.phone) === digits(caller))
     : [];

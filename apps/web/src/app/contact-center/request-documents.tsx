@@ -14,8 +14,8 @@ export function DocumentRequests({
 }) {
   const [selected, change] = useState(initial.split(",").filter(Boolean));
   return (
-    <details>
-      <summary>Text a link or request paperwork</summary>
+    <details className="ccRequests">
+      <summary>SMS · Text a link or request documents</summary>
       {!disabled && <LinkBox phone={phone} practice={practice} />}
       <h3>Track outstanding documents</h3>
       {[

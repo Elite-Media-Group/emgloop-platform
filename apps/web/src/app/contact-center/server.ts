@@ -79,6 +79,35 @@ export async function readDesk(
     Entry[]
   >`SELECT e.id::text id,e.item,e.actor,e.kind,e.detail,to_char(e.logged AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS at
  FROM loop_center.events e JOIN loop_center.records r ON r.firm=e.firm AND r.id=e.item WHERE e.firm=${id} AND (${seeAll} OR r.owner IS NULL OR r.owner=${auth.id}) ORDER BY e.id DESC LIMIT 2000`;
+  const enrolled =
+    process.env.LOOP_CENTER_VOICE_PILOT === "enabled" &&
+    process.env.LOOP_CENTER_VOICE_PILOT_FIRM === id
+      ? (process.env.LOOP_CENTER_VOICE_PILOT_MEMBERS || "")
+          .split(",")
+          .slice(0, 2)
+          .map((v) => v.trim())
+      : [];
+  if (!internal && auth.role === "Manager")
+    for (const m of members) m.enrolled = enrolled.includes(m.id);
+  if (!internal && auth.role !== "Manager") {
+    const hidden = new Set(items.filter((x) => x.archived).map((x) => x.id));
+    for (const item of items) item.value = 0;
+    for (let i = items.length - 1; i >= 0; i--)
+      if (items[i]?.archived) items.splice(i, 1);
+    const ownCalls = new Set(
+      events
+        .filter((e) => e.actor === auth.id && e.kind === "Call logged")
+        .map((e) => e.id),
+    );
+    for (let i = events.length - 1; i >= 0; i--) {
+      const e = events[i]!;
+      if (
+        hidden.has(e.item || "") ||
+        (e.kind === "Quality review" && !ownCalls.has(e.detail.call || ""))
+      )
+        events.splice(i, 1);
+    }
+  }
   const result: Desk = {
     firm,
     me: auth.id,

@@ -1,0 +1,75 @@
+.center-app .shiftDeck {
+  margin: 0 0 20px;
+  border: 1px solid #cddfe5;
+  border-radius: 16px;
+  overflow: hidden;
+  background: white;
+}
+.center-app .shiftLead {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  background: linear-gradient(115deg, #11283f, #075e63);
+  padding: 24px;
+  gap: 22px;
+  align-items: center;
+}
+.center-app .shiftLead h2,
+.center-app .shiftLead p {
+  color: white;
+  overflow-wrap: anywhere;
+}
+.center-app .shiftLead h2 {
+  font-size: clamp(19px, 2vw, 26px);
+  margin: 6px 0;
+}
+.center-app .shiftLead small {
+  color: #acecdf;
+  letter-spacing: 0.04em;
+}
+.center-app .shiftLead button {
+  background: #effbfa;
+  color: #124355;
+}
+.center-app .shiftTiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  background: #e5edf1;
+}
+.center-app .shiftTiles button {
+  display: block;
+  border: 0;
+  background: white;
+  text-align: left;
+  border-radius: 0;
+  padding: 16px;
+  white-space: normal;
+}
+.center-app .shiftTiles button:hover,
+.center-app .shiftLead button:hover {
+  background: #d6f8f0;
+}
+.center-app .shiftTiles b {
+  display: block;
+  font-size: 23px;
+  color: #103e55;
+}
+.center-app .ccRequests > summary {
+  cursor: pointer;
+  border: 1px solid #a1d3cf;
+  border-radius: 9px;
+  padding: 12px;
+  background: #e6f7f5;
+  color: #065d61;
+  font-weight: 650;
+  margin: 12px 0;
+}
+@media (max-width: 760px) {
+  .center-app .shiftLead {
+    grid-template-columns: 1fr;
+    padding: 16px;
+  }
+  .center-app .shiftTiles {
+    grid-template-columns: 1fr 1fr;
+  }
+}
