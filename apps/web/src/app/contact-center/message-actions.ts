@@ -192,12 +192,16 @@ export async function syncMessages(item: string, channel: Channel) {
         errors++;
       }
     }
+    const imported = channel === "email" && row.inbound_email
+      ? await prisma.$queryRaw<{provider_id: string}[]>`SELECT provider_id FROM loop_center.messages WHERE firm=${u.firm} AND item=${item} AND channel='email' AND direction='in' AND provider_id IS NOT NULL`
+      : [];
     const incoming = await replies(
       channel,
       u.firm,
       to,
       row.inbound_email,
       sent[sent.length - 1]!.created.getTime(),
+      new Set(imported.map(x => x.provider_id)),
     ).catch(() => {
       errors++;
       return [];
