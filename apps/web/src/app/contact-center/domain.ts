@@ -142,6 +142,7 @@ export type Desk = {
   members: Member[];
   items: Item[];
   events: Entry[];
+  voicePilot?: boolean;
   practice?: boolean;
   usage?: Usage;
   period: string;

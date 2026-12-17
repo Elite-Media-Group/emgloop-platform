@@ -81,6 +81,13 @@ export async function readDesk(
   const result: Desk = {
     firm,
     me: auth.id,
+    voicePilot:
+      !internal &&
+      process.env.LOOP_CENTER_VOICE_PILOT === "enabled" &&
+      process.env.LOOP_CENTER_VOICE_PILOT_FIRM === id &&
+      !!process.env.LOOP_CENTER_VOICE_PILOT_MEMBERS?.split(",")
+        .slice(0, 2)
+        .some((x) => x.trim() === auth.id),
     members,
     items,
     events,
