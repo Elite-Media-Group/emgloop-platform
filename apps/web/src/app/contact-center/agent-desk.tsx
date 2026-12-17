@@ -1,4 +1,5 @@
 "use client";
+import { DocumentRequests } from "./request-documents";
 import type { Call } from "@twilio/voice-sdk";
 import { backup, clearDraft, type Draft } from "./recovery";
 import { useState, useEffect, useRef } from "react";
@@ -190,7 +191,15 @@ export default function AgentDesk({
     if (!recoveryKey || !root.current || closed.current) return;
     const v = form(root.current);
     const values: Input = {};
-    for (const field of ["name", "phone", "email", "note", "outcome", "at"])
+    for (const field of [
+      "name",
+      "phone",
+      "email",
+      "note",
+      "outcome",
+      "at",
+      "requestedDocs",
+    ])
       values[field] = v[field] || "";
     values.name = name;
     const version = ++seq.current;
@@ -256,6 +265,7 @@ export default function AgentDesk({
           .join("\n");
         const req: Input = {
           op: "wrap",
+          requestedDocs: v.requestedDocs || "",
           name: v.name!,
           phone: v.phone!,
           email: v.email!,
@@ -384,6 +394,11 @@ export default function AgentDesk({
                 defaultValue={draft?.values.email ?? initial?.email}
               />
             </label>
+            <DocumentRequests
+              practice={!!desk.practice}
+              initial={draft?.values.requestedDocs}
+              disabled={!!initial?.dnc}
+            />
             {initial && (
               <details>
                 <summary>Recent contact history</summary>

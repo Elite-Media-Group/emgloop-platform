@@ -1,3 +1,4 @@
+import { requestedDocuments } from "./request-checklist";
 import {
   check,
   transition,
@@ -67,6 +68,7 @@ export function wrap(
     now,
     id,
   );
+  requestedDocuments(result.item, p.requestedDocs, id);
   result.item.revision = initial.revision;
   result.e.detail.seconds = seconds;
   result.e.detail.intake = questions.map((q) => [q, initial.answers[q] || ""]);
