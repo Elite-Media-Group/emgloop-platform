@@ -25,18 +25,11 @@ export async function navFor(session: AuthSession): Promise<NavGroup[]> {
   const answers = await repositories.iam.canEach(session.organizationId, session.userId, checks);
   const granted = new Map(checks.map((check, i) => [key(check), answers[i] === true] as const));
 
-  const groups = visibleNav(LOOP_NAV.nav, {
-    workspace: resolveWorkspaceRole(session),
-    permitted: (item) => (item.requires ? granted.get(key(item.requires)) === true : true),
-  });
 
-  if (resolveWorkspaceRole(session) === 'ADMIN' && ['OWNER','ADMIN'].includes(session.systemRole) && granted.get('intelligence:view')) {
-    const group = groups.find(g => g.items.some(i => i.href === '/app'));
-    if (group && session.organizationId==='demo-org-0001') {
-      group.items.push({href:'/app/admin/contact-center',label:'Contact Center',icon:'headset',workspace:'ADMIN',requires:{resource:'intelligence',action:'view'}});
-      const enabled = await prisma.$queryRaw<{ok:boolean}[]>`SELECT true AS ok FROM loop_books.account WHERE org=${session.organizationId} AND owner_id=${session.userId}`.catch(() => []);
-      if (enabled.length) group.items.push({href:'/app/admin/accounting',label:'Accounting',icon:'revenue',workspace:'ADMIN',requires:{resource:'intelligence',action:'view'}});
-    }
-  }
-  return groups;
+  const emgAdmin = session.organizationId === 'demo-org-0001' && ['OWNER','ADMIN'].includes(session.systemRole) && resolveWorkspaceRole(session)==='ADMIN' && granted.get('intelligence:view')===true;
+  const books = emgAdmin ? await prisma.$queryRaw<{ok:boolean}[]>`SELECT true AS ok FROM loop_books.account WHERE org=${session.organizationId} AND owner_id=${session.userId}`.catch(() => []) : [];
+  return visibleNav(LOOP_NAV.nav, {
+    workspace: resolveWorkspaceRole(session),
+    permitted: (item) => (item.href !== "/app/admin/contact-center" || emgAdmin) && (item.href !== "/app/admin/accounting" || books.length > 0) && (item.requires ? granted.get(key(item.requires)) === true : true),
+  });
 }

@@ -449,7 +449,13 @@ export default function Dashboard({
                   <p>{l.description}</p>
                 </div>
                 <span>
-                  {l.qty} × {usd(l.rate)}
+                  {l.qty > 0 ? (
+                    <>
+                      {l.qty} × {usd(l.rate)}
+                    </>
+                  ) : (
+                    "Line total"
+                  )}
                 </span>
                 <b>{usd(l.amount)}</b>
               </div>

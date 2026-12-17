@@ -1,10 +1,10 @@
-import { requireWorkspace } from "../../../../workspaces/guard";
+import { requireWorkspacePermission } from "../../../../workspaces/guard";
 import { prisma } from "@emgloop/database";
 import { staff, firms, period } from "../../../contact-center/server";
 import Console from "../../../contact-center/admin/console";
 export const dynamic = "force-dynamic";
 export default async function Page() {
-  await requireWorkspace("ADMIN");
+  await requireWorkspacePermission("ADMIN", "intelligence", "view");
   const s = await staff();
   const accounts = await firms(prisma, s.organizationId);
   const history = await prisma.$queryRaw<

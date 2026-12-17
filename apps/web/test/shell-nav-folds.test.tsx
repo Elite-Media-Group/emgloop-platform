@@ -60,7 +60,7 @@ describe('The fold model is data in the one registry', () => {
         activeInside: false,
       }],
       // My Work stays primary (final); the organization's work administration folds.
-      ['Work', 'Work', ['My Work'], {
+      ['Work', 'Work', ['My Work', 'Contact Center', 'Accounting'], {
         key: 'work-team-work-types', id: 'loop-fold-work-team-work-types', label: 'Team work & types', count: 2,
         items: ['Team Work', 'Work Types'], activeInside: false,
       }],

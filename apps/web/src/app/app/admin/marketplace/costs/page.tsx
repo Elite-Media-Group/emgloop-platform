@@ -1,3 +1,4 @@
+import {requireWorkspace} from '../../../../../workspaces/guard';
 import Link from 'next/link';
 import { prisma } from '@emgloop/database';
 import { authorize,eastern } from './access';
@@ -5,6 +6,7 @@ import { validate } from './model';
 import CostDesk from './desk';
 export const dynamic='force-dynamic';
 export default async function Page({searchParams}:{searchParams?:{month?:string}}){
+  await requireWorkspace('ADMIN');
   const {organizationId:org}=await authorize();
   const today=eastern();
   const period=searchParams?.month && /^20\d\d-(0[1-9]|1[012])$/.test(searchParams.month)?searchParams.month:today.slice(0,7);
