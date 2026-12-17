@@ -116,6 +116,14 @@ export default function TermsPage() {
       <p>
         Questions about these terms: <a href={`mailto:${LEGAL_CONTACT_EMAIL}`}>{LEGAL_CONTACT_EMAIL}</a>.
       </p>
+      <h2 id="sms-pilot">EMG Loop SMS pilot terms</h2>
+      <p>Elite Media Group’s EMG Loop SMS pilot provides occasional non-promotional test messages, pilot/account updates and requested support follow-ups to invited adult EMG participants. This is not a public subscription, lead-generation campaign or client/claimant messaging service. No real claimant or case information should be sent by SMS.</p>
+      <p>Participation is voluntary and is not a condition of purchasing or using any service. Before texting, an EMG operator provides this disclosure and the privacy policy, asks for an explicit affirmative response by voice or in writing, and records the consent. The operator sends an enrollment confirmation once permission is recorded. Messages are limited to the agreed pilot purpose. Message frequency varies with testing and support activity. Message and data rates may apply.</p>
+      <p><strong>Reply STOP to opt out at any time. Reply HELP for help</strong>, or contact <a href={`mailto:${LEGAL_CONTACT_EMAIL}`}>{LEGAL_CONTACT_EMAIL}</a>. Carriers are not liable for any delayed or undelivered messages. See our <a href={LEGAL_PATHS.privacy + '#sms-pilot'}>Privacy Policy</a> for how we use mobile information and consent.</p>
+
+      <h3>Consent request for invited participants</h3>
+      <p>“May Elite Media Group (EMG Loop) send occasional non-marketing SMS test messages, pilot/account updates and requested support follow-ups to your mobile number? Message frequency varies. Message and data rates may apply. Reply STOP to opt out and HELP for help, or email hello@elitemediagroup.io. Participation is voluntary and is not required to use or purchase a service. Please review the <a href={LEGAL_PATHS.privacy + '#sms-pilot'}>Privacy Policy</a> and these SMS pilot terms. Do you agree to receive these texts? Please answer yes or no.” An affirmative answer is required; silence or a refusal is not consent.</p>
+
     </LegalPage>
   );
 }
