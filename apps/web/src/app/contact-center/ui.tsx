@@ -295,24 +295,14 @@ export function Dialog({
     </dialog>
   );
 }
-export function Invite({
-  code,
-  firm,
-  close,
-}: {
-  code: string;
-  firm: string;
-  close: () => void;
-}) {
+export function Invite({ code, close }: { code: string; close: () => void }) {
   const [copied, set] = useState(false);
   const url =
     (location.hostname === "app.emgloop.com"
       ? "https://contact.emgloop.com"
       : location.origin) +
     "/contact-center#activate=" +
-    code +
-    "&workspace=" +
-    firm;
+    encodeURIComponent(code);
   return (
     <Dialog title="Activation link ready" close={close}>
       <p>
