@@ -1,20 +1,23 @@
 "use client";
+import { LinkBox } from "./link-box";
 import { useState } from "react";
 export function DocumentRequests({
+  phone = "",
+  practice = false,
   initial = "",
   disabled = false,
 }: {
   initial?: string;
+  phone?: string;
+  practice?: boolean;
   disabled?: boolean;
 }) {
   const [selected, change] = useState(initial.split(",").filter(Boolean));
   return (
     <details>
-      <summary>Request documents by SMS</summary>
-      <p>
-        Prepare requests for this intake. SMS delivery and secure links are
-        pending setup. No texts will be sent.
-      </p>
+      <summary>Text a link or request paperwork</summary>
+      {!disabled && <LinkBox phone={phone} practice={practice} />}
+      <h3>Track outstanding documents</h3>
       {[
         ["license", "Driver’s license · upload"],
         ["upload", "Supporting documents · upload"],

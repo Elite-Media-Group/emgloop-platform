@@ -1,4 +1,5 @@
 "use client";
+import { LinkBox } from "./link-box";
 import { DocumentRequests } from "./request-documents";
 import ContactFiles from "./contact-files";
 import { recover, clearDraft } from "./recovery";
@@ -712,7 +713,9 @@ export default function Workspace({
                   }}
                 >
                   <h2>{f.vertical} intake</h2>
-                  {edit && !x.dnc && <DocumentRequests />}
+                  {edit && !x.dnc && (
+                    <DocumentRequests phone={x.phone} practice={!!d.practice} />
+                  )}
                   {questions.map((q, i) => (
                     <Field
                       key={q}
@@ -1128,6 +1131,11 @@ export default function Workspace({
                 <button onClick={() => go("Contacts")}>
                   Choose a contact to schedule →
                 </button>
+              </section>
+            )}
+            {page === "Documents" && write && (
+              <section>
+                <LinkBox library manager={manager} practice={!!d.practice} />
               </section>
             )}
             {page === "Documents" && write && (

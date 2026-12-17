@@ -395,6 +395,7 @@ export default function AgentDesk({
               />
             </label>
             <DocumentRequests
+              practice={!!desk.practice}
               initial={draft?.values.requestedDocs}
               disabled={!!initial?.dnc}
             />

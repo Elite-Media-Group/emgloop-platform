@@ -13,7 +13,7 @@ export function requestedDocuments(
     signature: "Additional paperwork signature",
   };
   for (const [key, title] of Object.entries(choices)) {
-    const name = title + " · SMS unsent";
+    const name = title + " · outstanding";
     if (
       raw.split(",").includes(key) &&
       !docs.some((d) => d.name === name && !d.received)
