@@ -54,6 +54,7 @@ export function Messages({
     else H(await messageHistory(contact.id));
   }
   useEffect(() => {
+    C(false);
     void load().catch(() => N("Unable to load this conversation."));
   }, [contact.id, contact.phone, contact.email]);
   const [refreshNote, report] = useState("");
@@ -277,13 +278,45 @@ export function Messages({
             insert={(url) => set({ body: (d.body + " " + url).trim() })}
           />
         </details>
+        {sms && !practice && (
+          <details>
+            <summary>Required SMS pilot consent and enrollment</summary>
+            <p>
+              Ask the invited adult EMG participant: “May Elite Media Group
+              (EMG Loop) send occasional non-marketing SMS test messages,
+              pilot/account updates and requested support follow-ups to your
+              mobile number? Message frequency varies. Message and data rates
+              may apply. Reply STOP to opt out and HELP for help, or email
+              hello@elitemediagroup.io. Participation is voluntary and is not
+              required to use or purchase a service. Do you agree? Please
+              answer yes or no.”
+            </p>
+            <p>
+              Provide the participant with the{" "}
+              <a href="https://app.emgloop.com/privacy#sms-pilot" target="_blank" rel="noreferrer">SMS pilot privacy policy</a>{" "}
+              and{" "}
+              <a href="https://app.emgloop.com/terms#sms-pilot" target="_blank" rel="noreferrer">SMS pilot terms</a>{" "}
+              before obtaining an explicit verbal or written yes.
+              Record the consent source in the contact's notes (no private
+              case details). The send action records the operator and consent
+              timestamp. Do not send on silence or refusal.
+            </p>
+            <button
+              type="button"
+              onClick={() => set({ body: "You're enrolled in the EMG Loop pilot for occasional test, account and requested support messages. Message frequency varies. Message and data rates may apply. Reply HELP for help." })}
+            >Use enrollment confirmation</button>
+            <small>Send this first after explicit consent. No live client or claimant texting.</small>
+          </details>
+        )}
         <label className="row">
           <input
             type="checkbox"
             checked={confirmed}
             onChange={(e) => C(e.target.checked)}
           />
-          I verified this recipient and their permission for {label}.
+          {sms && !practice
+            ? "I verified the approved EMG pilot recipient, provided the SMS disclosure and policy links, recorded their explicit yes, and confirmed they have not opted out."
+            : "I verified this recipient and their permission for " + label + "."}
         </label>
         <div className="row">
           <button
