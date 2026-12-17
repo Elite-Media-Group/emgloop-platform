@@ -1,5 +1,7 @@
 import type { Input } from "./domain";
 export type Draft = {
+  pending?: Record<number, string>;
+  locked?: number[];
   key: string;
   caller: string;
   started: number;

@@ -4,6 +4,7 @@ import { backup, clearDraft, type Draft } from "./recovery";
 import { useState, useEffect, useRef } from "react";
 import { type Desk, type Input, templates, level } from "./domain";
 import { duration, form, when } from "./ui";
+import { extract, matchLine, safeLine, type Picks } from "./assist";
 import Captions from "./captions";
 import "./agent-desk.css";
 export type Session = {
@@ -72,6 +73,79 @@ export default function AgentDesk({
   const [details, setDetails] = useState<Record<string, string>>(
     draft?.details || {},
   );
+  const fields = ["Full name", ...questions, ...(ssdi ? extra : [])];
+  const [name, setName] = useState(draft?.values.name ?? initial?.name ?? "");
+  const [pending, propose] = useState<Picks>(draft?.pending ?? {});
+  const [mode, setMode] = useState("Waiting for caller speech");
+  const [sample, changeSample] = useState("");
+  const locked = useRef(new Set(draft?.locked ?? []));
+  const generation = useRef(0);
+  const work = useRef(Promise.resolve());
+  const enabled =
+    desk.practice || level(desk.firm, new Date().toISOString()) > 0;
+  const values = fields.map((q, i) =>
+    !i ? name : (i <= questions.length ? answers : details)[q] || "",
+  );
+  const protectedFields = useRef(
+    new Set(values.flatMap((v, i) => (v ? [i] : []))),
+  );
+  const missing = fields.find((q, i) => !values[i]?.trim() && !pending[i]);
+  const ids = Object.keys(pending).map(Number);
+  useEffect(() => {
+    if (ended) generation.current++;
+    return () => {
+      generation.current++;
+    };
+  }, [ended]);
+  function receive(line: string) {
+    if (!enabled || ended || !safeLine(line)) return;
+    const token = generation.current;
+    function add(p: Picks) {
+      if (token !== generation.current) return;
+      propose((old) => {
+        const next = { ...old };
+        for (const [k, v] of Object.entries(p)) {
+          const i = Number(k);
+          if (
+            !locked.current.has(i) &&
+            !protectedFields.current.has(i) &&
+            !next[i]
+          )
+            next[i] = v;
+        }
+        return next;
+      });
+    }
+    add(matchLine(fields, line));
+    work.current = work.current.then(async () => {
+      if (token !== generation.current) return;
+      try {
+        const picks = await extract(fields, line);
+        if (token === generation.current) {
+          add(picks);
+          setMode("On-device AI and phrase matching");
+        }
+      } catch {
+        if (token === generation.current)
+          setMode("Phrase matching only · local AI unavailable");
+      }
+    });
+  }
+  function edit(i: number, v?: string) {
+    locked.current.add(i);
+    propose((old) => {
+      const next = { ...old };
+      delete next[i];
+      return next;
+    });
+    if (v === undefined) return;
+    if (i === 0) setName(v);
+    else
+      (i <= questions.length ? answer : setDetails)((old) => ({
+        ...old,
+        [fields[i]!]: v,
+      }));
+  }
   const history = desk.events
     .filter((e) => initial && e.item === initial.id)
     .slice(0, 3);
@@ -98,9 +172,12 @@ export default function AgentDesk({
     const values: Input = {};
     for (const field of ["name", "phone", "email", "note", "outcome", "at"])
       values[field] = v[field] || "";
+    values.name = name;
     const version = ++seq.current;
     const current = () => seq.current === version && !closed.current;
     const snapshot: Draft = {
+      pending,
+      locked: [...locked.current],
       values,
       answers,
       details,
@@ -125,13 +202,13 @@ export default function AgentDesk({
   }
   useEffect(() => {
     store();
-  }, [answers, details, flag, page, ended, result]);
+  }, [answers, details, flag, page, ended, result, name, pending]);
   useEffect(() => {
     const t = setInterval(() => {
       if (!ended) store();
     }, 15000);
     return () => clearInterval(t);
-  }, [answers, details, flag, page, ended, result]);
+  }, [answers, details, flag, page, ended, result, name, pending]);
   const seconds = Math.floor(((ended || now) - started) / 1000);
   const schedule = ["Callback requested", "Appointment booked"].includes(
     result,
@@ -145,7 +222,7 @@ export default function AgentDesk({
       onInput={() => store()}
       onSubmit={async (e) => {
         e.preventDefault();
-        if (!ended || busy) return;
+        if (!ended || busy || ids.length) return;
         const v = form(e.currentTarget);
         const note = [
           flag ? "Priority • Attorney review requested" : "",
@@ -238,7 +315,9 @@ export default function AgentDesk({
                   name="name"
                   required
                   maxLength={100}
-                  defaultValue={draft?.values.name ?? initial?.name}
+                  value={pending[0] ?? name}
+                  data-suggested={!!pending[0]}
+                  onChange={(e) => edit(0, e.target.value)}
                 />
               </label>
               <label>
@@ -303,21 +382,20 @@ export default function AgentDesk({
                 </div>
               </>
             )}
-            {list.map((q) => (
-              <label key={q}>
-                {q}
-                <input
-                  maxLength={page === 0 ? 1000 : 180}
-                  value={(page === 0 ? answers : details)[q] || ""}
-                  onChange={(e) =>
-                    (page === 0 ? answer : setDetails)({
-                      ...(page === 0 ? answers : details),
-                      [q]: e.target.value,
-                    })
-                  }
-                />
-              </label>
-            ))}
+            {list.map((q, j) => {
+              const i = 1 + j + (page ? questions.length : 0);
+              return (
+                <label key={q}>
+                  {q}
+                  <input
+                    maxLength={page === 0 ? 1000 : 180}
+                    value={pending[i] ?? values[i] ?? ""}
+                    data-suggested={!!pending[i]}
+                    onChange={(e) => edit(i, e.target.value)}
+                  />
+                </label>
+              );
+            })}
             <label className="row">
               <input
                 type="checkbox"
@@ -338,6 +416,87 @@ export default function AgentDesk({
           </section>
         </div>
         <div>
+          {enabled && (
+            <section className="cc-assist">
+              <div className="spread">
+                <h2>Intake assistant</h2>
+                <span className="pill" role="status">
+                  {ids.length} to review
+                </span>
+              </div>
+              <small>{ended ? "Review before saving" : mode}</small>
+              {!ended && (
+                <p>
+                  <strong>Ask next</strong> ·{" "}
+                  {missing || "Confirm the details with the caller."}
+                </p>
+              )}
+              {!desk.practice && !ended && (
+                <small>
+                  Start local transcription in Agent notes with consent. Check
+                  suggestions against the caller’s words.
+                </small>
+              )}
+              {desk.practice && !ended && (
+                <div>
+                  <label>
+                    Practice caller statement
+                    <textarea
+                      rows={2}
+                      value={sample}
+                      onChange={(e) => changeSample(e.target.value)}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    disabled={!sample.trim()}
+                    onClick={() => {
+                      receive(sample.trim());
+                      changeSample("");
+                    }}
+                  >
+                    Use statement
+                  </button>{" "}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      receive(
+                        "My name is Alex Example. I need help with SSDI. I live in Ohio. I was denied last week. I stopped working in March.",
+                      )
+                    }
+                  >
+                    Simulate caller
+                  </button>
+                </div>
+              )}
+              {ids.map((i) => (
+                <div key={i} className="cc-proposal">
+                  <strong>{fields[i]}</strong>
+                  <div>{pending[i]}</div>
+                  <button
+                    type="button"
+                    aria-label={"Confirm " + fields[i]}
+                    onClick={() => edit(i, pending[i])}
+                  >
+                    Confirm
+                  </button>{" "}
+                  <button
+                    type="button"
+                    aria-label={"Dismiss " + fields[i]}
+                    onClick={() => edit(i)}
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              ))}
+              {ids.length > 0 && (
+                <p>
+                  Confirm or dismiss each suggestion. Typing in a field keeps
+                  your edit.
+                </p>
+              )}
+            </section>
+          )}
           <section>
             <h2>3 · Agent notes</h2>
             <textarea
@@ -355,7 +514,17 @@ export default function AgentDesk({
             {desk.practice ? (
               <p>Practice has no audio stream.</p>
             ) : level(desk.firm, new Date().toISOString()) > 0 ? (
-              <Captions call={call} ended={!!ended} started={started} />
+              <Captions
+                onCaller={receive}
+                onRevoke={() => {
+                  generation.current++;
+                  propose({});
+                  setMode("Paused");
+                }}
+                call={call}
+                ended={!!ended}
+                started={started}
+              />
             ) : (
               <p>Transcription requires Professional or Enterprise.</p>
             )}
@@ -399,10 +568,16 @@ export default function AgentDesk({
                 ? "Review before saving. This updates the contact, intake answers, timeline and any scheduled task."
                 : "Confirm the next step with the caller. Your draft stays open after hang-up."}
             </p>
+            {ids.length > 0 && (
+              <p>
+                Review {ids.length} suggestions in Intake assistant before
+                saving.
+              </p>
+            )}
             {error && <p role="alert">{error}</p>}
             <button
               className="primary"
-              disabled={!ended || busy || initial?.dnc}
+              disabled={!ended || busy || initial?.dnc || !!ids.length}
               type="submit"
             >
               {busy
