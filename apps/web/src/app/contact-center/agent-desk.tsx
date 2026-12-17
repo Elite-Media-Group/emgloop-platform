@@ -9,6 +9,7 @@ import { ringingSource } from "./voice-actions";
 import Captions from "./captions";
 import "./agent-desk.css";
 export type Session = {
+  outbound?: string;
   attribution?: import("./sources").Attribution;
   caller: string;
   started: number;
@@ -71,6 +72,8 @@ export default function AgentDesk({
     [page, tab] = useState(draft?.page || 0);
   const { caller, started, ended, call } = session;
   const [initial] = useState(() => {
+    if (session.outbound)
+      return desk.items.find((x) => x.id === session.outbound);
     if (draft) return desk.items.find((x) => x.id === draft.contact);
     const rows = desk.items.filter(
       (x) => norm(caller) && norm(x.phone) === norm(caller),
@@ -204,6 +207,7 @@ export default function AgentDesk({
       started,
       ended,
       key: session.key,
+      outbound: session.outbound,
       caller,
       updated: Date.now(),
       contact: draft?.contact ?? initial?.id,
@@ -258,6 +262,7 @@ export default function AgentDesk({
           id: draft?.contact || initial?.id || "",
           rev: String(draft?.rev ?? initial?.revision ?? 0),
           session: session.key,
+          direction: session.outbound ? "Outbound" : "Inbound",
           seconds: String(seconds),
           outcome: result,
           note,
@@ -280,8 +285,12 @@ export default function AgentDesk({
       <div className="cc-call-title">
         <div>
           <small>
-            {desk.practice ? "PRACTICE" : "INBOUND"} · {desk.firm.vertical} ·{" "}
-            {status}
+            {desk.practice
+              ? "PRACTICE"
+              : session.outbound
+                ? "OUTBOUND"
+                : "INBOUND"}{" "}
+            · {desk.firm.vertical} · {status}
           </small>
           <h2>
             {ended ? "Complete intake" : initial?.name || "New caller"} ·{" "}
@@ -319,7 +328,11 @@ export default function AgentDesk({
                 ].join(" · ")}
               </p>
             ) : (
-              !desk.practice && <small>Source pending</small>
+              !desk.practice && (
+                <small>
+                  {session.outbound ? "Outbound callback" : "Source pending"}
+                </small>
+              )
             )}
             <p>
               “Thank you for calling{" "}

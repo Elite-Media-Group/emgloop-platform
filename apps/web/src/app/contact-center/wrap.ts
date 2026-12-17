@@ -59,7 +59,7 @@ export function wrap(
       id: initial.id,
       rev: String(initial.revision),
       minutes: String(Math.floor(seconds / 60)),
-      direction: "Inbound",
+      direction: old && p.direction === "Outbound" ? "Outbound" : "Inbound",
       note: p.note!,
       outcome: p.outcome!,
       at: p.at!,
