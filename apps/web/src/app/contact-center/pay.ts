@@ -24,7 +24,31 @@ export async function account(db: DB, firm: string): Promise<Account> {
     SELECT profile,revision,requested FROM loop_center.billing WHERE firm=${firm}`;
   return a ?? { profile: {}, revision: 0, requested: null };
 }
+type InvoiceSummary = { period: string; invoice: string | null; due: string | null; total: number | null; open: number | null; asOf: string | null };
 export async function billingView(firm: string) {
-  return account(prisma, firm);
+  const profile = await account(prisma, firm);
+  // Expose only posted records explicitly bound to this firm, with a matching
+  // QuickBooks customer and remote ID. Never expose accounting-wide snapshots,
+  // other customer records, draft data, or hosted payment tokens.
+  try {
+    const invoices = await prisma.$queryRaw<InvoiceSummary[]>`
+      SELECT d.data->'center'->>'period' period,
+        i.value->>'num' invoice, i.value->>'due' due,
+        (i.value->>'total')::float8 total, (i.value->>'open')::float8 open,
+        CASE WHEN i.value IS NOT NULL THEN a.current_book->>'date' END "asOf"
+      FROM loop_center.firms f
+      JOIN loop_books.drafts d ON d.org=f.org AND d.data->'center'->>'firm'=f.id AND d.status='Recorded' AND d.remote_id IS NOT NULL
+      JOIN loop_books.account a ON a.org=f.org
+      LEFT JOIN LATERAL (
+        SELECT value FROM jsonb_array_elements(coalesce(a.current_book->'invoices','[]'::jsonb))
+        WHERE value->>'id'=d.remote_id AND value->>'customer'=d.data->>'customer'
+        LIMIT 1
+      ) i ON true
+      WHERE f.id=${firm}
+      ORDER BY d.data->'center'->>'period' DESC LIMIT 24`;
+    return { ...profile, invoices, invoiceStatusUnavailable: false };
+  } catch {
+    return { ...profile, invoices: [] as InvoiceSummary[], invoiceStatusUnavailable: true };
+  }
 }
 export type Bill = Awaited<ReturnType<typeof billingView>>;
