@@ -4,7 +4,7 @@ import { signIn } from "./actions";
 import { form } from "./ui";
 import { EmgLoopWordmark } from "../crm/_brand/Logos";
 import "./signin.css";
-export default function Login() {
+export default function Login({ agent = false }: { agent?: boolean }) {
   const [code, C] = useState(""),
     [choices, setChoices] = useState<{ key: string; label: string }[]>([]),
     [message, M] = useState(""),
@@ -24,7 +24,11 @@ export default function Login() {
           <EmgLoopWordmark height={30} tone="onDark" />
           <div>
             <h2>Contact Center</h2>
-            <p>Manage calls, intake and follow-ups with your team.</p>
+            <p>
+              {agent
+                ? "Answer calls, complete intake and manage your follow-ups."
+                : "Manage your team, campaigns and customer relationships."}
+            </p>
           </div>
           <svg viewBox="0 0 460 180" aria-hidden="true" focusable="false">
             {Array.from({ length: 24 }, (_, i) => (
@@ -68,7 +72,13 @@ export default function Login() {
             }
           }}
         >
-          <h1>{code ? "Activate your account" : "Client sign-in"}</h1>
+          <h1>
+            {code
+              ? "Activate your account"
+              : agent
+                ? "Agent sign-in"
+                : "Client sign-in"}
+          </h1>
           <p>
             {code
               ? "Use the email your manager invited and create your password."

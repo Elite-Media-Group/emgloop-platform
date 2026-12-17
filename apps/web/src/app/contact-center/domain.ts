@@ -94,6 +94,7 @@ export type Firm = {
   revision: number;
 };
 export type Item = {
+  archived?: boolean;
   id: string;
   revision: number;
   name: string;
@@ -299,7 +300,21 @@ export function transition(d: Desk, p: Input, now: string, id: string) {
       done: false,
     });
   }
+  check(
+    !item.archived || p.op === "restore",
+    "Ask a manager to restore this contact first.",
+  );
   switch (p.op) {
+    case "archive":
+    case "restore":
+      check(
+        manager && !!item.archived === (p.op === "restore"),
+        "Manager access required or contact changed.",
+      );
+      check(!item.active, "Finish the active session first.");
+      item.archived = p.op === "archive";
+      e.kind = item.archived ? "Contact removed" : "Contact restored";
+      break;
     case "new":
     case "edit": {
       item.name = val(p.name, 100, true);
@@ -327,7 +342,7 @@ export function transition(d: Desk, p: Input, now: string, id: string) {
             ((item.phone && norm(x.phone) === norm(item.phone)) ||
               (item.email && item.email === x.email)),
         ),
-        "A record already uses that phone or email. Review existing contacts.",
+        "A record already uses that phone or email. Check contacts or ask a manager to check the archive.",
       );
       const owner = p.owner ?? me.id;
       check(
