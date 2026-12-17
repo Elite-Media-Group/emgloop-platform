@@ -203,9 +203,7 @@ export default function Console({
               description={f.vertical + " · " + f.status + " · " + f.id}
             >
               <a
-                href={
-                  "https://contact.emgloop.com/contact-center#workspace=" + f.id
-                }
+                href={"https://contact.emgloop.com/contact-center"}
                 target="_blank"
                 rel="noreferrer"
               >
@@ -572,7 +570,7 @@ export default function Console({
           </form>
         </Dialog>
       )}
-      {code && <Invite firm={id} code={code} close={() => C("")} />}
+      {code && <Invite code={code} close={() => C("")} />}
     </Shell>
   );
 }

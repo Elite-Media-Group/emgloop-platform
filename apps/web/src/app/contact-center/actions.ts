@@ -55,16 +55,38 @@ export async function signIn(p: Input) {
     const pass = val(p.password, 128, true),
       user = email(p.email),
       code = val(p.code ?? "", 256),
-      org = val(p.workspace ?? "", 40);
+      choice = val(p.choice ?? "", 64);
+    const remember = p.remember === "yes";
     const token = newToken();
     const ok = await prisma.$transaction(async (db) => {
-      const [m] = await db.$queryRaw<
-        { id: string; firm: string; secret: string | null }[]
+      const rows = await db.$queryRaw<
+        {
+          id: string;
+          firm: string;
+          secret: string | null;
+          company: string;
+          role: string;
+        }[]
       >`
- SELECT m.id,m.firm,m.secret FROM loop_center.members m JOIN loop_center.firms f ON f.id=m.firm
+ SELECT m.id,m.firm,m.secret,f.name AS company,m.role FROM loop_center.members m JOIN loop_center.firms f ON f.id=m.firm
  WHERE m.active AND f.status='Active' AND m.email=${user} AND
  ((${!!code} AND m.invite=${hashToken(code)} AND m.expires>now()) OR
- (${!code} AND m.firm=${org} AND m.secret IS NOT NULL AND (m.locked_until IS NULL OR m.locked_until<now()))) FOR UPDATE OF m`;
+ (${!code} AND m.secret IS NOT NULL AND (m.locked_until IS NULL OR m.locked_until<now()))) ORDER BY m.id FOR UPDATE OF m`;
+      const matches = code
+        ? rows
+        : rows.filter((row) => row.secret && verifyPassword(pass, row.secret));
+      if (!matches.length) {
+        if (rows.length)
+          await db.$executeRaw`UPDATE loop_center.members SET failures=(failures+1)%6,locked_until=CASE WHEN failures>=5 THEN now()+interval '15 minutes' ELSE NULL END WHERE id=ANY(${rows.map((row) => row.id)}::text[])`;
+        return false;
+      }
+      if (!code && !choice && matches.length > 1)
+        return matches.map(({ id, company, role }) => ({
+          key: id,
+          label: company + " · " + role,
+        }));
+      const m =
+        choice && !code ? matches.find((row) => row.id === choice) : matches[0];
       if (!m) return false;
       if (code) {
         check(
@@ -72,16 +94,14 @@ export async function signIn(p: Input) {
           "Choose a password of at least 12 characters.",
         );
         await db.$executeRaw`UPDATE loop_center.members SET secret=${hashPassword(pass)},invite=null,expires=null WHERE id=${m.id}`;
-      } else if (!m.secret || !verifyPassword(pass, m.secret)) {
-        await db.$executeRaw`UPDATE loop_center.members SET failures=(failures+1)%6,locked_until=CASE WHEN failures>=5 THEN now()+interval '15 minutes' ELSE NULL END WHERE id=${m.id}`;
-        return false;
       }
       await db.$executeRaw`UPDATE loop_center.members SET failures=0,locked_until=null WHERE id=${m.id}`;
       await db.$executeRaw`DELETE FROM loop_center.sessions WHERE member=${m.id} AND expires<=now()`;
-      await db.$executeRaw`INSERT INTO loop_center.sessions(digest,member,expires) VALUES(${hashToken(token)},${m.id},now()+interval '12 hours')`;
+      await db.$executeRaw`INSERT INTO loop_center.sessions(digest,member,expires) VALUES(${hashToken(token)},${m.id},now()+CASE WHEN ${remember} THEN interval '7 days' ELSE interval '12 hours' END)`;
       await audit(db, m.firm, m.id, code ? "Activated" : "Signed in");
       return true;
     });
+    if (Array.isArray(ok)) return { error: "", choices: ok };
     check(
       ok,
       "Check your details or request a fresh activation link. Repeated failures pause sign-in for 15 minutes.",
@@ -91,7 +111,7 @@ export async function signIn(p: Input) {
       sameSite: "lax",
       secure: process.env.NODE_ENV === "production",
       path: "/",
-      maxAge: 43200,
+      maxAge: remember ? 604800 : 43200,
     });
     return { error: "" };
   } catch (e) {

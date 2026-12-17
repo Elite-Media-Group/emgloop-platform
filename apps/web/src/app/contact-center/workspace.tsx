@@ -1092,7 +1092,6 @@ export default function Workspace({ initial }: { initial: Desk }) {
                 <h2>
                   {f.plan} · {d.period}
                 </h2>
-                <p>Workspace ID · {f.id}</p>
                 {f.trial && <p>Enterprise trial ends {when(f.trial)}</p>}
                 <p>
                   Planning estimate only. No invoice has been issued. Allowances
@@ -1375,7 +1374,7 @@ export default function Workspace({ initial }: { initial: Desk }) {
           </form>
         </Dialog>
       )}
-      {code && <Invite code={code} firm={f.id} close={() => C("")} />}
+      {code && <Invite code={code} close={() => C("")} />}
     </Shell>
   );
 }

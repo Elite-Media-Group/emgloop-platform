@@ -6,13 +6,15 @@ import { EmgLoopWordmark } from "../crm/_brand/Logos";
 import "./signin.css";
 export default function Login() {
   const [code, C] = useState(""),
-    [firm, F] = useState(""),
+    [choices, setChoices] = useState<{ key: string; label: string }[]>([]),
     [message, M] = useState(""),
     [busy, B] = useState(false);
   useEffect(() => {
     const h = new URLSearchParams(location.hash.slice(1));
     C(h.get("activate") || "");
-    F(h.get("workspace") || localStorage.getItem("loop.company") || "");
+    try {
+      localStorage.removeItem("loop.company");
+    } catch {}
     if (location.hash) history.replaceState(null, "", location.pathname);
   }, []);
   return (
@@ -38,18 +40,27 @@ export default function Login() {
           </svg>
         </div>
         <form
+          onChange={(e) => {
+            if (
+              e.target instanceof HTMLInputElement &&
+              e.target.type !== "checkbox"
+            ) {
+              setChoices([]);
+              M("");
+            }
+          }}
           onSubmit={async (e) => {
             e.preventDefault();
             B(true);
             try {
               const r = await signIn({ ...form(e.currentTarget), code });
-              if (r.error) M(r.error);
-              else {
-                try {
-                  localStorage.setItem("loop.company", firm);
-                } catch {}
-                location.replace("/contact-center");
-              }
+              if (r.error) {
+                M(r.error);
+                setChoices([]);
+              } else if ("choices" in r) {
+                M("");
+                setChoices(r.choices);
+              } else location.replace("/contact-center");
             } catch {
               M("Could not sign in. Try again.");
             } finally {
@@ -61,22 +72,11 @@ export default function Login() {
           <p>
             {code
               ? "Use the email your manager invited and create your password."
-              : "Enter your workspace details to continue."}
+              : "Enter your work email and password."}
           </p>
-          {!code && (
-            <label>
-              <span>Workspace ID</span>
-              <input
-                value={firm}
-                required
-                onChange={(e) => F(e.target.value)}
-                name="workspace"
-              />
-            </label>
-          )}
           <label>
             <span>Work email</span>
-            <input type="email" name="email" autoComplete="email" required />
+            <input type="email" name="email" autoComplete="username" required />
           </label>
           <label>
             <span>{code ? "New password · 12+ characters" : "Password"}</span>
@@ -88,9 +88,46 @@ export default function Login() {
               minLength={12}
             />
           </label>
+          {!code && (
+            <div className="cc-options">
+              <label>
+                <input name="remember" type="checkbox" value="yes" />
+                Remember me for 7 days
+              </label>
+              <details>
+                <summary>Forgot password?</summary>
+                <p>
+                  Ask your workspace manager or EMG support to reset access for
+                  your work email. Open the private link they send you within 48
+                  hours to set a new password.
+                </p>
+              </details>
+            </div>
+          )}
+          {choices.length > 0 && (
+            <label>
+              Choose your workspace
+              <select name="choice" defaultValue="" required autoFocus>
+                <option value="" disabled>
+                  Select a company
+                </option>
+                {choices.map((c) => (
+                  <option key={c.key} value={c.key}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           {message && <p role="alert">{message}</p>}
           <button disabled={busy}>
-            {busy ? "Checking…" : code ? "Activate and enter" : "Sign in →"}
+            {busy
+              ? "Checking…"
+              : code
+                ? "Activate and enter"
+                : choices.length
+                  ? "Open workspace →"
+                  : "Sign in →"}
           </button>
           <p>Need access? Ask your workspace manager for an activation link.</p>
         </form>
