@@ -144,14 +144,14 @@ export default function TestPhone({
     ? items.filter((i) => digits(i.phone) === digits(caller))
     : [];
   const match = matches.length === 1 ? matches[0] : undefined;
-  if (!visible && state === "Offline") return null;
+  // Keep the device registered as the agent navigates. Only interrupt a different page for a live call.
+  if (!visible && !["Ringing", "Answering", "Connected"].includes(state))
+    return null;
   return (
     <section className={caller ? "cc-answer-controls" : ""}>
       <div className="spread">
         <h2>
-          {wrapping
-            ? "After-call work · new calls paused"
-            : "Inbound test phone"}
+          {wrapping ? "After-call work · new calls paused" : "Agent phone"}
         </h2>
         <span role="status" className="pill">
           {wrapping ? "Wrap-up" : state}
@@ -174,7 +174,7 @@ export default function TestPhone({
       <div className="row">
         {state === "Offline" && (
           <button className="primary" disabled={!available} onClick={connect}>
-            Connect test phone
+            Connect phone
           </button>
         )}
         {state === "Ringing" && (
