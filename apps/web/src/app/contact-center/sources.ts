@@ -12,6 +12,7 @@ export type Route = Attribution & {
   pool?: string;
 };
 export type Directory = {
+  rentals?: import("./rental").Rental[];
   campaigns: string[];
   sources: { id: string; name: string; code: string; email: string }[];
   routes: Route[];

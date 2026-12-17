@@ -8,11 +8,16 @@ import {
 } from "./sources";
 import type { Desk, Input } from "./domain";
 import "./campaigns.css";
+import { Picker, Rentals } from "./number-picker";
 export default function Campaigns({
+  refresh,
+  numbersPage,
   desk,
   send,
   test,
 }: {
+  refresh: () => Promise<void>;
+  numbersPage: boolean;
   desk: Desk;
   send: (p: Input) => Promise<boolean | undefined>;
   test: (a: Attribution) => void;
@@ -27,6 +32,7 @@ export default function Campaigns({
     [name, setName] = useState(""),
     [msg, note] = useState(""),
     [waiting, setWait] = useState(false);
+  const [shop, shopping] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const all = b.routes.filter((r) => !r.end),
     rows = all.filter((r) => r.campaign === campaign);
@@ -34,6 +40,7 @@ export default function Campaigns({
     (d) => !all.some((r) => r.did === d),
   );
   function open(type: string) {
+    shopping(type === "buy");
     mode(type);
     pick([]);
     choose("");
@@ -69,6 +76,32 @@ export default function Campaigns({
   }
   return (
     <section className="cc-sources">
+      {numbersPage && (
+        <>
+          <div className="spread">
+            <h2>Phone numbers</h2>
+            <button className="primary" onClick={() => open("buy")}>
+              Buy number
+            </button>
+          </div>
+          <Rentals book={b} practice={desk.practice} />
+          {free.map((d) => (
+            <div key={d} className="spread cc-route">
+              <b>{d}</b>
+              <small>Unassigned</small>
+              <button
+                onClick={() => {
+                  open("assign");
+                  pick([d]);
+                }}
+              >
+                Assign source
+              </button>
+            </div>
+          ))}
+          <hr />
+        </>
+      )}
       <div className="spread">
         <label>
           Campaign
@@ -151,13 +184,47 @@ export default function Campaigns({
       {!kind && msg && <p role="status">{msg}</p>}
       <dialog
         ref={dialog}
-        aria-label={kind === "campaign" ? "New campaign" : "Add source"}
+        aria-label={
+          shop
+            ? "Buy number"
+            : kind === "campaign"
+              ? "New campaign"
+              : "Add source"
+        }
         onCancel={(e) => {
-          if (waiting) e.preventDefault();
+          if (waiting || shop) e.preventDefault();
           else mode("");
         }}
       >
+        {shop && (
+          <Picker
+            practice={!!desk.practice}
+            book={b}
+            send={send}
+            refresh={refresh}
+            cancel={() => {
+              shopping(false);
+              if (kind === "buy") {
+                dialog.current?.close();
+                mode("");
+              }
+            }}
+            done={(did) => {
+              shopping(false);
+              if (kind === "buy") {
+                dialog.current?.close();
+                mode("");
+                note(did + " added to inventory.");
+              } else {
+                pick((old) => [...old, did]);
+                note("Number added. Save the source to finish assignment.");
+              }
+            }}
+          />
+        )}
         <form
+          hidden={shop}
+          style={shop ? { display: "none" } : undefined}
           key={kind}
           onSubmit={(e) => {
             e.preventDefault();
@@ -231,16 +298,7 @@ export default function Campaigns({
               )}
               <div className="spread">
                 <strong>Phone numbers</strong>
-                <button
-                  type="button"
-                  onClick={() =>
-                    note(
-                      desk.practice
-                        ? "Select any fictional number below to test assignment. No purchase is made."
-                        : "Live purchasing is unavailable during the pilot. Only provisioned pilot numbers can be assigned.",
-                    )
-                  }
-                >
+                <button type="button" onClick={() => shopping(true)}>
                   Buy number
                 </button>
               </div>

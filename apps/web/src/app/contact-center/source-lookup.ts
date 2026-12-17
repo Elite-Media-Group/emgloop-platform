@@ -55,10 +55,7 @@ export async function verifiedLeg(user: User | null, sid: string) {
     )
       return;
     const parent = await leg(child.parent_call_sid);
-    if (
-      parent?.direction !== "inbound" ||
-      !inventory(user.firm).includes(parent.to)
-    )
+    if (parent?.direction !== "inbound" || typeof parent.to !== "string")
       return;
     const time = Date.parse(parent.date_created);
     if (Number.isFinite(time))

@@ -1,5 +1,7 @@
 "use client";
 import { recover, clearDraft } from "./recovery";
+import { practiceRental } from "./rental";
+import { Rentals } from "./number-picker";
 import Campaigns from "./campaigns";
 import { directory, updateDirectory } from "./sources";
 import AgentDesk, { type Session } from "./agent-desk";
@@ -199,14 +201,22 @@ export default function Workspace({
             ),
           });
         else if (p.op === "directory") {
-          const book = updateDirectory(
-            f,
-            p,
-            directory(f, true).numbers,
-            crypto.randomUUID(),
-            Date.now(),
-            true,
-          );
+          const book =
+            p.action === "practiceRental"
+              ? practiceRental(
+                  directory(f, true),
+                  p.did!,
+                  crypto.randomUUID(),
+                  Date.now(),
+                )
+              : updateDirectory(
+                  f,
+                  p,
+                  directory(f, true).numbers,
+                  crypto.randomUUID(),
+                  Date.now(),
+                  true,
+                );
           D({
             ...d,
             firm: {
@@ -781,6 +791,7 @@ export default function Workspace({
         ...(manager
           ? [
               "Campaigns",
+              "Phone Numbers",
               "Routing",
               "Automations",
               "Usage",
@@ -1100,8 +1111,10 @@ export default function Workspace({
                 </section>
               </>
             )}
-            {page === "Campaigns" && manager && (
+            {(page === "Campaigns" || page === "Phone Numbers") && manager && (
               <Campaigns
+                refresh={refresh}
+                numbersPage={page === "Phone Numbers"}
                 desk={d}
                 send={send}
                 test={(attribution) => {
@@ -1293,7 +1306,13 @@ export default function Workspace({
               />
             )}
             {page === "Billing" && manager && (
-              <Billing firm={f} practice={d.practice} />
+              <>
+                <Billing firm={f} practice={d.practice} />
+                <Rentals
+                  book={directory(f, d.practice)}
+                  practice={d.practice}
+                />
+              </>
             )}
             {page === "Usage" && manager && (
               <section>

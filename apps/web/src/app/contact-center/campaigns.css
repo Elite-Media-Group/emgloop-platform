@@ -41,3 +41,20 @@
 .cc-sources .cc-route {
   overflow-wrap: anywhere;
 }
+.cc-pick fieldset {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+}
+.cc-pick .cc-quote {
+  background: #edf8f6;
+  padding: 16px;
+  border-radius: 12px;
+  display: grid;
+  gap: 10px;
+}
+.cc-pick label.row input {
+  width: auto;
+}

@@ -299,7 +299,10 @@ export async function mutate(p: Input) {
           const book = updateDirectory(
             d.firm,
             p,
-            inventory(a.firm),
+            [
+              ...inventory(a.firm),
+              ...(d.firm.settings.directory?.numbers || []),
+            ],
             uid(),
             Date.now(),
           );
