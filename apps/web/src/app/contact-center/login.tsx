@@ -57,7 +57,7 @@ export default function Login() {
               if (r.error) {
                 M(r.error);
                 setChoices([]);
-              } else if ("choices" in r) {
+              } else if ("choices" in r && r.choices) {
                 M("");
                 setChoices(r.choices);
               } else location.replace("/contact-center");
