@@ -1,6 +1,7 @@
 "use client";
 import type { Call } from "@twilio/voice-sdk";
-import { useState, useEffect } from "react";
+import { backup, clearDraft, type Draft } from "./recovery";
+import { useState, useEffect, useRef } from "react";
 import { type Desk, type Input, templates, level } from "./domain";
 import { duration, form, when } from "./ui";
 import Captions from "./captions";
@@ -11,6 +12,7 @@ export type Session = {
   ended?: number;
   key: string;
   call?: Call;
+  draft?: Draft;
 };
 const norm = (s: string) => s.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
 const extra = [
@@ -25,38 +27,51 @@ const extra = [
 ];
 export default function AgentDesk({
   desk,
+  recoveryKey,
   session,
   finish,
   save,
   discard,
 }: {
   desk: Desk;
+  recoveryKey?: string;
   session: Session;
   finish: () => void;
   save: (p: Input) => Promise<boolean | undefined>;
   discard: () => void;
 }) {
+  const draft = session.draft;
+  const root = useRef<HTMLFormElement>(null);
+  const seq = useRef(0);
+  const closed = useRef(false);
+  const [status, statusText] = useState("Draft in this tab");
   const [now, tick] = useState(Date.now()),
     [busy, wait] = useState(false),
-    [result, choose] = useState(""),
-    [flag, alertFlag] = useState(false),
+    [result, choose] = useState(draft?.values.outcome || ""),
+    [flag, alertFlag] = useState(draft?.flag || false),
     [error, warn] = useState(""),
-    [page, tab] = useState(0);
+    [page, tab] = useState(draft?.page || 0);
   const { caller, started, ended, call } = session;
   const [initial] = useState(() => {
+    if (draft) return desk.items.find((x) => x.id === draft.contact);
     const rows = desk.items.filter(
       (x) => norm(caller) && norm(x.phone) === norm(caller),
     );
     return rows.length === 1 ? rows[0] : undefined;
   });
   const [questions] = useState(
-    () => desk.firm.settings.questions ?? templates[desk.firm.vertical]!,
+    () =>
+      draft?.questions ??
+      desk.firm.settings.questions ??
+      templates[desk.firm.vertical]!,
   );
   const ssdi = desk.firm.vertical === "SSDI law";
   const [answers, answer] = useState<Record<string, string>>({
-    ...initial?.answers,
+    ...(draft?.answers ?? initial?.answers),
   });
-  const [details, setDetails] = useState<Record<string, string>>({});
+  const [details, setDetails] = useState<Record<string, string>>(
+    draft?.details || {},
+  );
   const history = desk.events
     .filter((e) => initial && e.item === initial.id)
     .slice(0, 3);
@@ -72,6 +87,51 @@ export default function AgentDesk({
       window.removeEventListener("beforeunload", leave);
     };
   }, []);
+  function clear() {
+    closed.current = true;
+    seq.current++;
+    if (recoveryKey) clearDraft();
+  }
+  function store() {
+    if (!recoveryKey || !root.current || closed.current) return;
+    const v = form(root.current);
+    const values: Input = {};
+    for (const field of ["name", "phone", "email", "note", "outcome", "at"])
+      values[field] = v[field] || "";
+    const version = ++seq.current;
+    const current = () => seq.current === version && !closed.current;
+    const snapshot: Draft = {
+      values,
+      answers,
+      details,
+      flag,
+      page,
+      questions,
+      started,
+      ended,
+      key: session.key,
+      caller,
+      updated: Date.now(),
+      contact: draft?.contact ?? initial?.id,
+      rev: draft?.rev ?? initial?.revision,
+    };
+    backup(recoveryKey, snapshot, current)
+      .then(() => {
+        if (current()) statusText("Draft saved · this tab");
+      })
+      .catch(() => {
+        if (current()) statusText("Recovery unavailable · keep this tab open");
+      });
+  }
+  useEffect(() => {
+    store();
+  }, [answers, details, flag, page, ended, result]);
+  useEffect(() => {
+    const t = setInterval(() => {
+      if (!ended) store();
+    }, 15000);
+    return () => clearInterval(t);
+  }, [answers, details, flag, page, ended, result]);
   const seconds = Math.floor(((ended || now) - started) / 1000);
   const schedule = ["Callback requested", "Appointment booked"].includes(
     result,
@@ -81,6 +141,8 @@ export default function AgentDesk({
   return (
     <form
       className="cc-intake"
+      ref={root}
+      onInput={() => store()}
       onSubmit={async (e) => {
         e.preventDefault();
         if (!ended || busy) return;
@@ -99,8 +161,8 @@ export default function AgentDesk({
           name: v.name!,
           phone: v.phone!,
           email: v.email!,
-          id: initial?.id || "",
-          rev: String(initial?.revision || 0),
+          id: draft?.contact || initial?.id || "",
+          rev: String(draft?.rev ?? initial?.revision ?? 0),
           session: session.key,
           seconds: String(seconds),
           outcome: result,
@@ -114,8 +176,8 @@ export default function AgentDesk({
         wait(true);
         warn("");
         try {
-          if (!(await save(req)))
-            warn("Intake not saved. Review the message below and retry.");
+          if (await save(req)) clear();
+          else warn("Intake not saved. Review the message below and retry.");
         } finally {
           wait(false);
         }
@@ -124,7 +186,8 @@ export default function AgentDesk({
       <div className="cc-call-title">
         <div>
           <small>
-            {desk.practice ? "PRACTICE" : "INBOUND"} · {desk.firm.vertical}
+            {desk.practice ? "PRACTICE" : "INBOUND"} · {desk.firm.vertical} ·{" "}
+            {status}
           </small>
           <h2>
             {ended ? "Complete intake" : initial?.name || "New caller"} ·{" "}
@@ -140,6 +203,14 @@ export default function AgentDesk({
           </button>
         )}
       </div>
+      {draft && (
+        <p className="warn">
+          Recovered intake from this tab. Audio and unsaved transcript are not
+          restored.{" "}
+          {draft.ended ? "" : "Duration is estimated from the last save."}{" "}
+          Review before completing.
+        </p>
+      )}
       <div className="cc-columns">
         <div>
           <section>
@@ -167,7 +238,7 @@ export default function AgentDesk({
                   name="name"
                   required
                   maxLength={100}
-                  defaultValue={initial?.name}
+                  defaultValue={draft?.values.name ?? initial?.name}
                 />
               </label>
               <label>
@@ -177,7 +248,8 @@ export default function AgentDesk({
                   type="tel"
                   maxLength={32}
                   defaultValue={
-                    initial?.phone || (norm(caller).length >= 7 ? caller : "")
+                    draft?.values.phone ??
+                    (initial?.phone || (norm(caller).length >= 7 ? caller : ""))
                   }
                 />
               </label>
@@ -188,7 +260,7 @@ export default function AgentDesk({
                 name="email"
                 type="email"
                 maxLength={190}
-                defaultValue={initial?.email}
+                defaultValue={draft?.values.email ?? initial?.email}
               />
             </label>
             {initial && (
@@ -272,6 +344,7 @@ export default function AgentDesk({
               rows={5}
               maxLength={2000}
               name="note"
+              defaultValue={draft?.values.note}
               aria-label="Agent notes"
               placeholder="What happened? What did you promise? Who owns the next step?"
             />
@@ -313,7 +386,12 @@ export default function AgentDesk({
             {schedule && (
               <label>
                 When · {Intl.DateTimeFormat().resolvedOptions().timeZone}
-                <input required type="datetime-local" name="at" />
+                <input
+                  required
+                  type="datetime-local"
+                  name="at"
+                  defaultValue={draft?.values.at}
+                />
               </label>
             )}
             <p>
@@ -338,7 +416,8 @@ export default function AgentDesk({
                 disabled={busy}
                 type="button"
                 onClick={() => {
-                  if (confirm("Discard this unsaved intake?")) discard();
+                  if (confirm("Discard this unsaved intake?"))
+                    (clear(), discard());
                 }}
               >
                 Discard intake
