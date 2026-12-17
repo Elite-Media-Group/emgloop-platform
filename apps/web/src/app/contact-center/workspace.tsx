@@ -1,4 +1,6 @@
 "use client";
+import TestPhone from "./test-phone";
+import AudioCheck from "./audio-check";
 import Billing from "./billing";
 import { useState, useEffect, useRef } from "react";
 import {
@@ -738,6 +740,14 @@ export default function Workspace({ initial }: { initial: Desk }) {
         </>
       }
     >
+      {d.voicePilot && !d.practice && write && (
+        <TestPhone
+          items={items}
+          open={open}
+          visible={page === "Calls" && !selected}
+          available={me.presence === "Available"}
+        />
+      )}
       {message && !modal && (
         <div className="warn" role="status">
           {message} <button onClick={() => N("")}>Dismiss</button>
@@ -761,7 +771,9 @@ export default function Workspace({ initial }: { initial: Desk }) {
                     overdue.length +
                     " overdue"
                   : page === "Calls"
-                    ? "Manual activity only · telephone provider disconnected"
+                    ? d.voicePilot
+                      ? "Inbound test line · manual logging"
+                      : "Check your headset and log external calls"
                     : page === "Schedule"
                       ? "Times use this device’s local time zone."
                       : "Workspace / " + (f.settings.brand || f.name)
@@ -1005,8 +1017,9 @@ export default function Workspace({ initial }: { initial: Desk }) {
             )}
             {page === "Calls" && (
               <>
+                <AudioCheck />
                 <section>
-                  <h2>Call desk</h2>
+                  <h2>External calls</h2>
                   <p>
                     Choose a contact to time an external conversation or record
                     a completed call. Timers do not connect audio or count as
