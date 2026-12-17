@@ -21,10 +21,14 @@ type Engine = {
   install: (options: Config) => Promise<boolean>;
 };
 export default function Captions({
+  onCaller,
+  onRevoke,
   call,
   ended,
   started,
 }: {
+  onCaller: (s: string) => void;
+  onRevoke: () => void;
   call?: Call;
   ended: boolean;
   started: number;
@@ -110,6 +114,7 @@ export default function Captions({
                 String(seconds % 60).padStart(2, "0") +
                 "  " +
                 line[0].transcript;
+              if (speaker === "Caller") onCaller(line[0].transcript);
               write((t) => (t ? t + "\n" + entry : entry));
             }
           }
@@ -135,11 +140,12 @@ export default function Captions({
               checked={consent}
               onChange={(e) => {
                 allow(e.target.checked);
+                if (!e.target.checked) onRevoke();
                 if (!e.target.checked)
                   stop.current?.("Stopped. Transcript excluded.");
               }}
             />
-            All participants agreed to transcription
+            All participants agreed to transcription and local intake assistance
           </label>
           <button
             type="button"

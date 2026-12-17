@@ -59,3 +59,19 @@
     display: block;
   }
 }
+.cc-intake .cc-assist {
+  background: linear-gradient(150deg, #eefbf9, white);
+  border: 1px solid #9dcfcb;
+}
+.cc-assist .cc-proposal {
+  border-top: 1px solid #c5dfdc;
+  padding: 12px 0;
+  overflow-wrap: anywhere;
+}
+.cc-assist .cc-proposal button {
+  margin-top: 6px;
+}
+.cc-intake input[data-suggested="true"] {
+  background: #fff6db;
+  border-color: #c88a19;
+}
