@@ -370,7 +370,7 @@ describe('the public legal pages', () => {
   });
 
   it('carry the operator, the date, the contact and each other’s link, in a footer on both', () => {
-    assert.equal(LEGAL_LAST_UPDATED, '2026-11-06');
+    assert.equal(LEGAL_LAST_UPDATED, '2026-12-17');
     for (const [name, html] of [['terms', terms], ['privacy', privacy]] as const) {
       assert.match(html, /Elite Media Group/, name);
       assert.ok(html.includes(`Last updated ${LEGAL_LAST_UPDATED_TEXT}.`), name);
@@ -382,6 +382,18 @@ describe('the public legal pages', () => {
     }
     assert.match(terms, /<h1 class="loop-title">Terms of Service<\/h1>/);
     assert.match(privacy, /<h1 class="loop-title">Privacy Policy<\/h1>/);
+  });
+
+  it('publishes EMG SMS pilot consent and disclosure requirements', () => {
+    assert.match(privacy, /EMG Loop SMS pilot privacy/);
+    assert.match(privacy, /do not sell or share SMS opt-in data/);
+    assert.match(terms, /EMG Loop SMS pilot terms/);
+    assert.match(terms, /Message and data rates may apply/);
+    assert.match(terms, /Reply STOP to opt out at any time. Reply HELP for help/);
+    assert.match(terms, /Carriers are not liable/);
+    assert.match(terms, /explicit affirmative response/);
+    assert.match(terms, /href="\/privacy#sms-pilot"/);
+    assert.match(privacy, /href="\/terms#sms-pilot"/);
   });
 
   it('the privacy policy states exactly what the code does with a TikTok account, and no more', () => {
