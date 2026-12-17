@@ -166,14 +166,20 @@ export default function Console({
       nav={["Overview", "Accounts", "Usage", "Audit"]}
       bottom={
         <>
-          <a href="/app/admin/contact-center/costs">Profitability calculator ↗</a>
+          <a href="/app/admin/contact-center/costs">
+            Profitability calculator ↗
+          </a>
         </>
       }
       top={
         <div className="strip spread">
           <span>EMG / CONTACT CENTER</span>
           <div className="row">
-            <a href="/contact-center" target="_blank" rel="noreferrer">
+            <a
+              href="https://contact.emgloop.com/contact-center"
+              target="_blank"
+              rel="noreferrer"
+            >
               Client sign-in ↗
             </a>
             <button onClick={() => router.refresh()}>Refresh</button>
@@ -197,7 +203,9 @@ export default function Console({
               description={f.vertical + " · " + f.status + " · " + f.id}
             >
               <a
-                href={"/contact-center#workspace=" + f.id}
+                href={
+                  "https://contact.emgloop.com/contact-center#workspace=" + f.id
+                }
                 target="_blank"
                 rel="noreferrer"
               >
@@ -366,11 +374,8 @@ export default function Console({
               title={page === "Overview" ? "Contact center" : page}
               description={"EMG operations · " + period + " UTC"}
             >
-              <a
-                href="/app/admin/contact-center/practice"
-                className="secondary"
-              >
-                Open practice desk ↗
+              <a href="/contact-center/practice" className="secondary">
+                Preview client portal ↗
               </a>
               <button
                 className="primary"
@@ -407,7 +412,7 @@ export default function Console({
                     Claim a fictional inquiry, complete the questionnaire and
                     schedule a callback. Practice changes stay in this tab.
                   </p>
-                  <a href="/app/admin/contact-center/practice">
+                  <a href="/contact-center/practice">
                     Launch practice workspace →
                   </a>
                 </div>

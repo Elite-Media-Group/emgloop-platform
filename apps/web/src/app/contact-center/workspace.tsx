@@ -434,7 +434,7 @@ export default function Workspace({ initial }: { initial: Desk }) {
           <div>
             <section>
               <div className="tabs">
-                {["Timeline", "Intake", "Follow-ups"].map((t) => (
+                {["Timeline", "Intake", "Follow-ups", "Documents"].map((t) => (
                   <button
                     className={t === tab ? "on" : ""}
                     key={t}
@@ -444,6 +444,52 @@ export default function Workspace({ initial }: { initial: Desk }) {
                   </button>
                 ))}
               </div>
+              {tab === "Documents" && (
+                <>
+                  <h2>Document checklist</h2>
+                  <p>
+                    Track receipt by document type only. Keep files and
+                    confidential details in your secure records system.
+                  </p>
+                  {edit && (
+                    <form
+                      className="row"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void send(
+                          { ...form(e.currentTarget), op: "document" },
+                          x,
+                        );
+                      }}
+                    >
+                      <input
+                        className="grow"
+                        aria-label="Document type"
+                        required
+                        maxLength={80}
+                        name="title"
+                        placeholder="Document type"
+                      />
+                      <button>Add to checklist</button>
+                    </form>
+                  )}
+                  {x.documents?.map((z) => (
+                    <div className="line" key={z.id}>
+                      <b className="grow">{z.name}</b>
+                      {z.received ? "Received" : "Outstanding"}
+                      {edit && (
+                        <button
+                          onClick={() =>
+                            send({ op: "document", document: z.id }, x)
+                          }
+                        >
+                          {z.received ? "Reopen" : "Mark received"}
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </>
+              )}
               {tab === "Timeline" && (
                 <>
                   {edit && (
@@ -593,27 +639,33 @@ export default function Workspace({ initial }: { initial: Desk }) {
     record = newItem ? undefined : selected;
   return (
     <Shell
-      embedded={d.practice}
+      counts={{ Queue: queue.length, Schedule: overdue.length }}
       title={f.settings.brand || f.name}
       user={me.name}
       role={me.role + " · " + plans[tier]}
       nav={[
         "Overview",
         "Queue",
-        "Contacts",
-        "Pipeline",
-        "Schedule",
         "Calls",
+        "Contacts",
+        "Intake",
+        "Pipeline",
+        "Conversations",
+        "Schedule",
+        "Documents",
         "Insights",
+        ...(manager && tier === 2 ? ["Quality"] : []),
         "Team",
-        ...(manager ? ["Usage", "Billing", "Settings"] : []),
+        ...(manager
+          ? ["Routing", "Automations", "Usage", "Billing", "Settings"]
+          : []),
       ]}
       page={page}
       go={go}
       bottom={
         <>
           {d.practice ? (
-            <a href="/app/admin/contact-center">← Staff console</a>
+            <a href="/app/admin/contact-center">← Exit preview</a>
           ) : (
             <button
               onClick={async () => {
@@ -629,10 +681,29 @@ export default function Workspace({ initial }: { initial: Desk }) {
       top={
         <>
           <div className="spread strip">
-            <span>
-              {d.practice ? "PRACTICE · LOCAL ONLY" : f.vertical + " / " + page}
-            </span>
+            <form
+              className="cc-find"
+              role="search"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const q = new FormData(e.currentTarget).get("find");
+                go("Contacts");
+                F(String(q || ""));
+                e.currentTarget.reset();
+              }}
+            >
+              <Icon name="Search" />
+              <input
+                name="find"
+                aria-label="Search contacts"
+                placeholder="Find a name, phone or email"
+              />
+              <button type="submit">Search</button>
+            </form>
             <div className="row">
+              {d.practice && (
+                <span className="cc-demo">Demo · resets on reload</span>
+              )}
               {active && (
                 <button onClick={() => open(active)}>
                   Timer · <Clock at={active.active!.at} />
@@ -658,12 +729,6 @@ export default function Workspace({ initial }: { initial: Desk }) {
               </select>
             </div>
           </div>
-          {d.practice && (
-            <p className="warn">
-              Fictional practice data · changes clear on reload. No calls,
-              messages or charges.
-            </p>
-          )}
           {!d.practice && (
             <small>
               Pilot · Manual call logging. Do not enter confidential case
@@ -689,7 +754,12 @@ export default function Workspace({ initial }: { initial: Desk }) {
               }
               description={
                 page === "Overview"
-                  ? date + " · Your team at a glance"
+                  ? date +
+                    " · " +
+                    queue.length +
+                    " unassigned · " +
+                    overdue.length +
+                    " overdue"
                   : page === "Calls"
                     ? "Manual activity only · telephone provider disconnected"
                     : page === "Schedule"
@@ -697,6 +767,9 @@ export default function Workspace({ initial }: { initial: Desk }) {
                       : "Workspace / " + (f.settings.brand || f.name)
               }
             >
+              {page === "Overview" && (
+                <button onClick={() => go("Queue")}>Work queue →</button>
+              )}
               {write &&
                 ["Overview", "Queue", "Contacts", "Pipeline"].includes(
                   page,
@@ -795,6 +868,139 @@ export default function Workspace({ initial }: { initial: Desk }) {
                 <button onClick={() => go("Contacts")}>
                   Choose a contact to schedule →
                 </button>
+              </section>
+            )}
+            {["Intake", "Documents"].includes(page) && (
+              <section>
+                {toolbar}
+                {list.map((x) => (
+                  <div className="line" key={x.id}>
+                    <div className="grow">{contact(x)}</div>
+                    <span>
+                      {page === "Intake"
+                        ? questions.filter((q) => x.answers[q]).length +
+                          " / " +
+                          questions.length +
+                          " answered"
+                        : x.documents?.length
+                          ? x.documents.filter((z) => !z.received).length +
+                            " outstanding"
+                          : "No checklist"}
+                    </span>
+                    <button
+                      onClick={() => {
+                        open(x);
+                        T(page);
+                      }}
+                    >
+                      Open {page.toLowerCase()} →
+                    </button>
+                  </div>
+                ))}
+                {!list.length && <p>No matching contacts.</p>}
+              </section>
+            )}
+            {page === "Conversations" && (
+              <section>
+                {toolbar}
+                {activity(
+                  events.filter(
+                    (e) =>
+                      ["Note", "Call logged"].includes(e.kind) &&
+                      list.some((x) => x.id === e.item),
+                  ),
+                )}
+              </section>
+            )}
+            {page === "Quality" && manager && tier === 2 && (
+              <>
+                <section>
+                  <h2>Awaiting review</h2>
+                  {activity(
+                    calls.filter(
+                      (c) => !events.some((e) => e.detail.call === c.id),
+                    ),
+                  )}
+                </section>
+                <section>
+                  <h2>Completed reviews</h2>
+                  {activity(events.filter((e) => e.kind === "Quality review"))}
+                </section>
+              </>
+            )}
+            {page === "Routing" && manager && (
+              <section>
+                <h2>Assign incoming work</h2>
+                <p>
+                  Manual assignment · Phone provider disconnected. Select an
+                  agent for each unassigned contact.
+                </p>
+                {members
+                  .filter((m) => m.active && m.role !== "Observer")
+                  .map((m) => (
+                    <div key={m.id} className="line">
+                      <b className="grow">{m.name}</b>
+                      {m.presence} ·{" "}
+                      {
+                        items.filter(
+                          (x) =>
+                            x.owner === m.id &&
+                            !x.dnc &&
+                            !["Won", "Closed"].includes(x.stage),
+                        ).length
+                      }{" "}
+                      open
+                    </div>
+                  ))}
+                <h2>Unassigned ({queue.length})</h2>
+                {queue.map((x) => (
+                  <div className="line" key={x.id}>
+                    <div className="grow">{contact(x)}</div>
+                    <button
+                      onClick={() => {
+                        open(x);
+                        show("Edit contact");
+                      }}
+                    >
+                      Assign →
+                    </button>
+                  </div>
+                ))}
+              </section>
+            )}
+            {page === "Automations" && manager && (
+              <section>
+                <h2>Follow-up after no answer or voicemail</h2>
+                <p>
+                  Create a callback task when an agent logs a missed connection.
+                  No automatic calls or messages.
+                </p>
+                {tier > 0 ? (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void send({
+                        ...form(e.currentTarget),
+                        op: "settings",
+                        rev: String(f.revision),
+                        brand: f.settings.brand || f.name,
+                        questions: questions.join("\n"),
+                        limit: String(f.settings.limit ?? 0),
+                        overages: f.settings.overages ? "yes" : "no",
+                      });
+                    }}
+                  >
+                    <Field
+                      name="follow"
+                      type="number"
+                      label="Delay in hours · 0 disables automatic callbacks"
+                      value={f.settings.follow ?? 0}
+                    />
+                    <button className="primary">Save rule</button>
+                  </form>
+                ) : (
+                  <p>Available on Professional and Enterprise.</p>
+                )}
               </section>
             )}
             {page === "Calls" && (

@@ -19,7 +19,7 @@ export default function Login() {
       <div className="loop-auth">
         <aside className="loop-auth__brand">
           <div className="loop-auth__brand-top">
-            <EmgLoopWordmark height={30} />
+            <EmgLoopWordmark height={30} tone="onDark" />
           </div>
           <div className="loop-auth__brand-body">
             <h2 className="loop-auth__headline">Contact Center</h2>
@@ -110,9 +110,6 @@ export default function Login() {
                   link.
                 </p>
               </form>
-              <div className="loop-auth__links">
-                <a href="/app/admin/contact-center">EMG staff sign in →</a>
-              </div>
             </section>
           </div>
         </main>
