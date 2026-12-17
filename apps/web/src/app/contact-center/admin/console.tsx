@@ -20,7 +20,7 @@ import {
 const labels = {
   minutes: "Connected minutes",
   voice: "Carrier voice cost ($)",
-  grid: "CallGrid cost ($)",
+  grid: "Additional routing cost ($)",
   recording: "Recording minutes",
   transcription: "Transcription minutes",
   assist: "Live assistance minutes",
@@ -166,8 +166,7 @@ export default function Console({
       nav={["Overview", "Accounts", "Usage", "Audit"]}
       bottom={
         <>
-          <a href="/app/admin/marketplace/costs">Profitability calculator ↗</a>
-          <a href="/app/admin/marketplace">CallGrid Intelligence</a>
+          <a href="/app/admin/contact-center/costs">Profitability calculator ↗</a>
         </>
       }
       top={

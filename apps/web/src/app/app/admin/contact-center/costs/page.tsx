@@ -1,0 +1,38 @@
+import {requireWorkspace} from '../../../../../workspaces/guard';
+import Link from 'next/link';
+import { prisma } from '@emgloop/database';
+import { authorize,eastern } from './access';
+import { validate } from './model';
+import CostDesk from './desk';
+export const dynamic='force-dynamic';
+export default async function Page({searchParams}:{searchParams?:{month?:string}}){
+  await requireWorkspace('ADMIN');
+  const {organizationId:org}=await authorize();
+  const today=eastern();
+  const period=searchParams?.month && /^20\d\d-(0[1-9]|1[012])$/.test(searchParams.month)?searchParams.month:today.slice(0,7);
+  const start=period+'-01';
+  const [rows,ai]=await Promise.all([
+    prisma.$queryRaw<Array<{company:string;agent:string;revision:number;data:unknown}>>`
+    SELECT DISTINCT ON(company,agent) company,agent,revision,data FROM loop_costs.seat_revision
+    WHERE org=${org} AND period=${period} ORDER BY company,agent,revision DESC`,
+    prisma.$queryRaw<Array<{task:string;n:number;priced:number;cost:string|null;tokens:string|null}>>`
+    SELECT "taskId" task,count(*)::int n,count("costMicros")::int priced,
+      (sum("costMicros")/1000000.0)::text cost,sum("inputTokens"+"outputTokens")::text tokens
+    FROM ai_invocations WHERE "organizationId"=${org}
+    AND "requestedAt">=(${start}::timestamp AT TIME ZONE 'America/New_York') AT TIME ZONE 'UTC'
+    AND "requestedAt"<((${start}::timestamp+interval '1 month') AT TIME ZONE 'America/New_York') AT TIME ZONE 'UTC'
+    GROUP BY 1 ORDER BY sum("costMicros") DESC NULLS LAST`,
+  ]);
+
+  return <div style={{maxWidth:1240,margin:'auto',padding:'24px 4%'}}>
+    <Link href="/app/admin/contact-center">← Contact Center</Link>
+    <h1 className="loop-title">Contact center profitability</h1>
+    <p>EMG administrators only · USD · Eastern time · Planning and internal reporting only</p>
+    <form><input aria-label="Report month" type="month" name="month" defaultValue={period}/> <button>View month</button></form>
+    <CostDesk key={period} period={period} today={today} records={rows.map(r=>({...r,data:validate(r.data)}))}/>
+    <details><summary>Organization AI usage by feature · all of Loop, excluded from seat totals</summary>
+    <div style={{overflowX:'auto'}}><table cellPadding={8}><thead><tr><th>Task</th><th>Priced / total</th><th>Reported tokens</th><th>Known cost</th></tr></thead>
+    <tbody>{ai.map(x=><tr key={x.task}><td>{x.task}</td><td>{x.priced} / {x.n}</td><td>{x.tokens??'Unknown'}</td><td>{x.cost===null?'Unknown':'$'+Number(x.cost).toFixed(4)}</td></tr>)}</tbody></table></div>
+    {!ai.length&&<p>No AI usage recorded.</p>}</details>
+  </div>;
+}

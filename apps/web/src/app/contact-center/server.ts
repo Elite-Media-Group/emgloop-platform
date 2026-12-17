@@ -2,7 +2,7 @@ import "server-only";
 import { prisma, type Prisma } from "@emgloop/database";
 import { cookies } from "next/headers";
 import { requireWorkspacePermission } from "../../workspaces/guard";
-import { allowed } from "../app/admin/marketplace/costs/access";
+import { allowed } from "../app/admin/contact-center/costs/access";
 import { notFound } from "next/navigation";
 import { hashToken } from "../../auth/auth";
 import {
