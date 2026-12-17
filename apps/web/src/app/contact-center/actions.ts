@@ -1,4 +1,5 @@
 "use server";
+import { wrap } from "./wrap";
 import { prisma } from "@emgloop/database";
 import { randomUUID as uid } from "crypto";
 import { cookies } from "next/headers";
@@ -325,8 +326,18 @@ export async function mutate(p: Input) {
             code: await member(db, a.firm, p, a.id, d.firm.seats),
           };
         } else {
-          const { item, e } = transition(d, p, now(), uid());
-          if (p.op === "new") {
+          if (p.op === "wrap") {
+            const session = val(p.session, 80, true);
+            const [prior] = await db.$queryRaw<
+              { item: string }[]
+            >`SELECT item FROM loop_center.events WHERE firm=${a.firm} AND actor=${a.id} AND kind='Call logged' AND detail->>'session'=${session} LIMIT 1`;
+            if (prior) return { error: "", item: prior.item };
+          }
+          const { item, e } =
+            p.op === "wrap"
+              ? wrap(d, p, now(), uid())
+              : transition(d, p, now(), uid());
+          if (p.op === "new" || (p.op === "wrap" && !p.id)) {
             await db.$executeRaw`INSERT INTO loop_center.records(id,firm,owner,data) VALUES(${item.id},${a.firm},${item.owner || null},${JSON.stringify(item)}::jsonb)`;
           } else {
             const n =

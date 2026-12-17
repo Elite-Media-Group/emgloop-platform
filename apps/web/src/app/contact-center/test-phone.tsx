@@ -2,15 +2,22 @@
 import { useState, useEffect, useRef } from "react";
 import type { Device, Call } from "@twilio/voice-sdk";
 import { registerTestPhone } from "./voice-actions";
+import type { Session } from "./agent-desk";
 import type { Item } from "./domain";
 const digits = (s: string) => s.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
 export default function TestPhone({
   items,
   open,
+  begin,
+  finish,
+  wrapping,
   visible,
   available,
 }: {
   items: Item[];
+  begin: (s: Session) => void;
+  finish: () => void;
+  wrapping: boolean;
   open: (x: Item) => void;
   visible: boolean;
   available: boolean;
@@ -22,6 +29,10 @@ export default function TestPhone({
   const call = useRef<Call | null>(null),
     device = useRef<Device | null>(null),
     version = useRef(0);
+  const blocked = useRef(false);
+  useEffect(() => {
+    blocked.current = wrapping;
+  }, [wrapping]);
   function cleanup() {
     version.current++;
     const old = device.current;
@@ -30,6 +41,7 @@ export default function TestPhone({
     old?.destroy();
   }
   function stop(reason = "") {
+    if (call.current) finish();
     cleanup();
     set("Offline");
     from("");
@@ -83,7 +95,7 @@ export default function TestPhone({
         }
       });
       phone.on("incoming", (incoming: Call) => {
-        if (device.current !== phone || call.current) {
+        if (device.current !== phone || call.current || blocked.current) {
           incoming.ignore();
           return;
         }
@@ -91,16 +103,29 @@ export default function TestPhone({
         from(incoming.parameters.From || "Unknown caller");
         set("Ringing");
         note("");
+        let accepted = false;
         function end() {
           if (call.current !== incoming) return;
           call.current = null;
           from("");
           mute(false);
           set("Ready");
-          note("Test interaction closed. Log the outcome manually if needed.");
+          if (accepted) {
+            blocked.current = true;
+            finish();
+          } else note("Call ended before answer.");
         }
         incoming.on("accept", () => {
-          if (call.current === incoming) set("Connected");
+          if (call.current === incoming && !accepted) {
+            accepted = true;
+            set("Connected");
+            begin({
+              caller: incoming.parameters.From || "Unknown caller",
+              started: Date.now(),
+              call: incoming,
+              key: incoming.parameters.CallSid || crypto.randomUUID(),
+            });
+          }
         });
         incoming.on("disconnect", end);
         incoming.on("cancel", end);
@@ -121,11 +146,15 @@ export default function TestPhone({
   const match = matches.length === 1 ? matches[0] : undefined;
   if (!visible && state === "Offline") return null;
   return (
-    <section>
+    <section className={caller ? "cc-answer-controls" : ""}>
       <div className="spread">
-        <h2>Inbound test phone</h2>
+        <h2>
+          {wrapping
+            ? "After-call work · new calls paused"
+            : "Inbound test phone"}
+        </h2>
         <span role="status" className="pill">
-          {state}
+          {wrapping ? "Wrap-up" : state}
         </span>
       </div>
       {state === "Offline" && (
@@ -155,7 +184,6 @@ export default function TestPhone({
               onClick={() => {
                 call.current?.accept();
                 set("Answering");
-                if (match) open(match);
               }}
             >
               Answer
