@@ -1,4 +1,5 @@
 "use client";
+import { recover, clearDraft } from "./recovery";
 import AgentDesk, { type Session } from "./agent-desk";
 import { wrap } from "./wrap";
 import TestPhone from "./test-phone";
@@ -44,7 +45,45 @@ function Clock({ at }: { at: string }) {
   }, []);
   return <b>{duration(Math.max(0, Math.floor((now - order(at)) / 1000)))}</b>;
 }
-export default function Workspace({ initial }: { initial: Desk }) {
+export default function Workspace({
+  initial,
+  recoveryKey,
+}: {
+  initial: Desk;
+  recoveryKey?: string;
+}) {
+  const [restoring, restore] = useState(!!recoveryKey);
+  useEffect(() => {
+    if (!recoveryKey) return;
+    let disposed = false;
+    recover(recoveryKey)
+      .then((draft) => {
+        if (disposed || !draft) return;
+        if (initial.events.some((e) => e.detail.session === draft.key)) {
+          clearDraft();
+          return;
+        }
+        begin({
+          caller: draft.caller,
+          key: draft.key,
+          started: draft.started,
+          ended: draft.ended || draft.updated,
+          draft,
+        });
+      })
+      .catch(() => {
+        if (!disposed)
+          N(
+            "Draft unavailable. Recovery requires the original sign-in and tab.",
+          );
+      })
+      .finally(() => {
+        if (!disposed) restore(false);
+      });
+    return () => {
+      disposed = true;
+    };
+  }, [recoveryKey]);
   const [session, setSession] = useState<Session | null>(null);
   function begin(s: Session) {
     M("");
@@ -85,7 +124,7 @@ export default function Workspace({ initial }: { initial: Desk }) {
       history.replaceState(null, "", location.pathname);
     }
   }, []);
-  if (!now) return <div>Loading workspace…</div>;
+  if (!now || restoring) return <div>Loading workspace…</div>;
   const time = now || "2026-01-01T00:00:00.000Z";
   const me = d.members.find((m) => m.id === d.me)!,
     manager = me.role === "Manager",
@@ -126,6 +165,7 @@ export default function Workspace({ initial }: { initial: Desk }) {
     F("");
     S("All");
     Y("");
+    if (p === "Calls") window.scrollTo(0, 0);
   }
   function open(x: Item) {
     I(x.id);
@@ -711,7 +751,15 @@ export default function Workspace({ initial }: { initial: Desk }) {
           ) : (
             <button
               onClick={async () => {
+                if (
+                  session &&
+                  !confirm(
+                    "Signing out ends your call and discards your unsaved intake. Sign out?",
+                  )
+                )
+                  return;
                 await signOut();
+                clearDraft();
                 location.replace("/contact-center");
               }}
             >
@@ -798,6 +846,7 @@ export default function Workspace({ initial }: { initial: Desk }) {
         <div hidden={page !== "Calls" || !!selected}>
           <AgentDesk
             key={session.key}
+            recoveryKey={recoveryKey}
             session={session}
             desk={d}
             finish={finish}
