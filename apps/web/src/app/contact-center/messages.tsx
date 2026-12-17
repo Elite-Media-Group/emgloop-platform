@@ -56,6 +56,41 @@ export function Messages({
   useEffect(() => {
     void load().catch(() => N("Unable to load this conversation."));
   }, [contact.id, contact.phone, contact.email]);
+  const [refreshNote, report] = useState("");
+  const tracks = (c: Channel) => !practice && history?.[c] === "" &&
+    history.rows.some(r => r.channel === c && r.direction === "out" &&
+      !["Draft", "Submitting", "Unconfirmed"].includes(r.state));
+  const trackSMS = tracks("sms"), trackEmail = tracks("email");
+  useEffect(() => {
+    if (!trackSMS && !trackEmail) return;
+    let stopped = false, checking = false;
+    async function refresh() {
+      if (checking || lock.current || document.hidden || stopped) return;
+      checking = true;
+      try {
+        const results: string[] = [];
+        if (trackSMS) results.push(await syncMessages(contact.id, "sms"));
+        if (trackEmail && !stopped) results.push(await syncMessages(contact.id, "email"));
+        if (stopped || lock.current) return;
+        const next = await messageHistory(contact.id);
+        if (stopped || lock.current) return;
+        H(next);
+        report(results.some(x => !/^\d+ status changes · \d+ new replies$/.test(x))
+          ? "Some updates could not be verified. Use Sync to check the channel."
+          : results.some(x => /· [1-9]/.test(x)) ? "New reply received."
+          : "Last checked " + new Date().toLocaleTimeString());
+      } catch {
+        if (!stopped) report("Refresh failed. Retrying automatically.");
+      } finally { checking = false; }
+    }
+    const timer = window.setInterval(refresh, 30000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [contact.id, trackSMS, trackEmail]);
   function set(p: Partial<typeof d>) {
     D((old) => ({ ...old, [channel]: { ...old[channel], ...p } }));
     C(false);
@@ -288,7 +323,10 @@ export function Messages({
         </div>
         {!practice && (
           <small>
-            Sync checks recent provider updates for the selected channel.
+            {trackSMS || trackEmail ? (
+              <span role="status">Checking every 30 seconds while visible. {refreshNote} </span>
+            ) : "Sync checks the selected channel. "}
+            {!history?.inbox && "Email replies go to the external inbox. "}
             Incoming content is unverified. Never open unexpected links.
           </small>
         )}
