@@ -95,7 +95,11 @@ export async function readDesk(
     period: period(),
   };
   if (auth.role !== "Manager") delete firm.settings.directory;
-  else result.inventory = inventory(id);
+  else
+    result.inventory = [
+      ...inventory(id),
+      ...(firm.settings.directory?.numbers || []),
+    ];
   if (auth.role === "Manager") {
     const [u] = await db.$queryRaw<
       { data: Usage }[]
