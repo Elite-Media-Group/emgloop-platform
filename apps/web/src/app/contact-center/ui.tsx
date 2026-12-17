@@ -3,6 +3,7 @@ import { EmgLoopWordmark } from "../crm/_brand/Logos";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { type Member, type Input } from "./domain";
 import "./center.css";
+import "./portal.css";
 export const form = (f: HTMLFormElement) =>
   Object.fromEntries(new FormData(f)) as Input;
 export const money = (v: number) =>
@@ -28,6 +29,12 @@ export const when = (x: string) =>
 export const duration = (seconds: number) =>
   Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
 const icons: Record<string, string> = {
+  Intake: "M5 5h14v16H5z M9 3h6v4H9z M8 14l3 3 5-6",
+  Documents: "M5 3h9l5 5v13H5z M14 3v6h5 M9 13h6 M9 17h5",
+  Conversations: "M3 4h18v13H9l-6 4z M7 9h10 M7 13h6",
+  Quality: "M12 2l9 4v6q-1 6-9 10-8-4-9-10V6z M8 12l3 3 5-6",
+  Routing: "M12 3v6M5 16V9h14v7M2 16h6v5H2z M16 16h6v5h-6z",
+  Automations: "M14 2L4 14h7l-1 8 10-12h-7z",
   Billing: "M3 5h18v14H3z M3 10h18 M7 15h3",
   Overview: "M3 3h7v8H3z M14 3h7v5h-7z M3 15h7v6H3z M14 12h7v9h-7z",
   Contacts:
@@ -66,6 +73,7 @@ export function Icon({ name }: { name: string }) {
 export function Shell({
   children,
   embedded,
+  counts = {},
   nav = [],
   page = "",
   go,
@@ -76,6 +84,7 @@ export function Shell({
   top,
 }: {
   children: ReactNode;
+  counts?: Record<string, number>;
   embedded?: boolean;
   nav?: string[];
   page?: string;
@@ -86,6 +95,22 @@ export function Shell({
   bottom?: ReactNode;
   top?: ReactNode;
 }) {
+  const [expanded, setExpanded] = useState(false);
+  const labels: Record<string, string> = {
+    Overview: "Dashboard",
+    Schedule: "Tasks & calendar",
+    Calls: "Phone & call log",
+    Contacts: "Contacts & CRM",
+    Insights: "Reports",
+    Quality: "Quality assurance",
+    Routing: "Routing",
+    Queue: "Work queue",
+  };
+  function visit(n: string) {
+    setExpanded(false);
+    go?.(n);
+    window.scrollTo(0, 0);
+  }
   if (embedded)
     return (
       <div className="center-app cc-in-loop">
@@ -110,37 +135,57 @@ export function Shell({
       </div>
     );
   return (
-    <div className="center-app">
-      <aside>
-        <a
-          href="/contact-center"
+    <div className="center-app cc-portal">
+      <aside className={expanded ? "expanded" : ""}>
+        <button
           className="brand"
-          aria-label="EMG Loop client home"
+          onClick={() => visit("Overview")}
+          aria-label="Contact Center dashboard"
         >
-          <EmgLoopWordmark height={22} tone="onDark" />
-        </a>
+          <EmgLoopWordmark height={24} tone="onDark" />
+          <span>Contact Center</span>
+        </button>
+        <button
+          className="cc-menu"
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+        >
+          {expanded ? "Close ×" : "☰ Menu"}
+        </button>
         <div className="company">
           <b>{title}</b>
           <span>{role}</span>
         </div>
-        <nav>
+        <nav aria-label="Contact Center">
           {nav.map((n) => (
-            <button
-              key={n}
-              className={n === page ? "selected" : ""}
-              onClick={() => go?.(n)}
-            >
-              <Icon name={n} />
-              {n}
-            </button>
+            <div key={n}>
+              {n === "Overview" || n === "Insights" || n === "Team" ? (
+                <small>
+                  {n === "Overview"
+                    ? "Workspace"
+                    : n === "Insights"
+                      ? "Performance"
+                      : "Management"}
+                </small>
+              ) : null}
+              <button
+                aria-current={page === n ? "page" : undefined}
+                className={page === n ? "selected" : ""}
+                onClick={() => visit(n)}
+              >
+                <Icon name={n} />
+                {labels[n] || n}
+                {!!counts[n] && <span>{counts[n]}</span>}
+              </button>
+            </div>
           ))}
         </nav>
         <div className="foot">
-          {bottom}
           <div className="row">
             <i>{initials(user)}</i>
             <b>{user}</b>
           </div>
+          {bottom}
         </div>
       </aside>
       <main>
@@ -261,7 +306,13 @@ export function Invite({
 }) {
   const [copied, set] = useState(false);
   const url =
-    location.origin + "/contact-center#activate=" + code + "&workspace=" + firm;
+    (location.hostname === "app.emgloop.com"
+      ? "https://contact.emgloop.com"
+      : location.origin) +
+    "/contact-center#activate=" +
+    code +
+    "&workspace=" +
+    firm;
   return (
     <Dialog title="Activation link ready" close={close}>
       <p>

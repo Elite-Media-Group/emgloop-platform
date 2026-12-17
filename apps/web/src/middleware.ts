@@ -42,6 +42,14 @@ function withPathname(req: NextRequest) {
 export function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
   const hostname = req.headers.get('host') ?? req.nextUrl.hostname;
+  if (hostname === 'contact.emgloop.com') {
+    if (pathname === '/contact-center' || pathname === '/contact-center/' ||
+        pathname.startsWith('/_next/') || pathname.startsWith('/brand/') ||
+        pathname.startsWith('/fonts/') || pathname === '/favicon.ico') return withPathname(req);
+    const home = new URL('https://contact.emgloop.com/contact-center');
+    if (pathname === '/') home.search = req.nextUrl.search;
+    return NextResponse.redirect(home, 303);
+  }
   if (hostname === 'book.emgloop.com' && pathname === '/') {
     const url = req.nextUrl.clone();
     url.pathname = '/book';
@@ -88,6 +96,7 @@ export function middleware(req: NextRequest) {
 // on requireWorkspace() in its layouts. No route gains or loses protection.
 export const config = {
   matcher: [
+    { source: '/:path*', has: [{ type: 'host', value: 'contact\\.emgloop\\.com' }] },
     '/crm/:path*',
     '/app/:path*',
     { source: '/', has: [{ type: 'host', value: 'book\\.emgloop\\.com' }] },

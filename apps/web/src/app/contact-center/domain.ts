@@ -102,6 +102,7 @@ export type Item = {
   stage: string;
   owner: string;
   value: number;
+  documents?: { id: string; name: string; received: boolean }[];
   answers: Record<string, string>;
   created: string;
   updated: string;
@@ -352,6 +353,27 @@ export function transition(d: Desk, p: Input, now: string, id: string) {
       item.stage = p.stage!;
       e.kind = "Stage changed";
       break;
+    case "document": {
+      const docs = (item.documents ??= []);
+      if (p.document) {
+        const doc = docs.find((z) => z.id === p.document);
+        check(doc, "Document unavailable.");
+        doc.received = !doc.received;
+        e.kind = doc.received ? "Document received" : "Document outstanding";
+        e.detail.title = doc.name;
+      } else {
+        const name = val(p.title, 80, true);
+        check(
+          docs.length < 100 &&
+            !docs.some((z) => z.name.toLowerCase() === name.toLowerCase()),
+          "Check for duplicates or the 100 document limit.",
+        );
+        docs.push({ id, name, received: false });
+        e.kind = "Document checklist added";
+        e.detail.title = name;
+      }
+      break;
+    }
     case "intake": {
       const qs = d.firm.settings.questions ?? templates[d.firm.vertical]!;
       check(

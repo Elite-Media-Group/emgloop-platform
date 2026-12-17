@@ -2,7 +2,7 @@ import "server-only";
 import { prisma } from "@emgloop/database";
 import { check, Issue } from "./domain";
 import type { DB } from "./server";
-export const origin = "https://app.emgloop.com";
+export const origin = "https://contact.emgloop.com";
 export const sandbox = () =>
   Boolean(
     process.env.LOOP_CENTER_STRIPE_KEY?.startsWith("sk_test_") &&
