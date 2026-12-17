@@ -33,6 +33,7 @@ const icons: Record<string, string> = {
   Documents: "M5 3h9l5 5v13H5z M14 3v6h5 M9 13h6 M9 17h5",
   Conversations: "M3 4h18v13H9l-6 4z M7 9h10 M7 13h6",
   Quality: "M12 2l9 4v6q-1 6-9 10-8-4-9-10V6z M8 12l3 3 5-6",
+  Campaigns: "M3 10L19 4V18L3 14Z M6 15L8 21H12L10 16 M21 9V13",
   Routing: "M12 3v6M5 16V9h14v7M2 16h6v5H2z M16 16h6v5h-6z",
   Automations: "M14 2L4 14h7l-1 8 10-12h-7z",
   Billing: "M3 5h18v14H3z M3 10h18 M7 15h3",

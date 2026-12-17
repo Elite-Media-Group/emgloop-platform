@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
 import type { Device, Call } from "@twilio/voice-sdk";
-import { registerTestPhone } from "./voice-actions";
+import { registerTestPhone, ringingSource } from "./voice-actions";
 import type { Session } from "./agent-desk";
 import type { Item } from "./domain";
 const digits = (s: string) => s.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
@@ -22,6 +22,9 @@ export default function TestPhone({
   visible: boolean;
   available: boolean;
 }) {
+  const [origin, setOrigin] = useState<import("./sources").Attribution | null>(
+    null,
+  );
   const [state, set] = useState("Offline"),
     [caller, from] = useState(""),
     [muted, mute] = useState(false),
@@ -100,6 +103,12 @@ export default function TestPhone({
           return;
         }
         call.current = incoming;
+        setOrigin(null);
+        void ringingSource(incoming.parameters.CallSid || "")
+          .then((x) => {
+            if (call.current === incoming) setOrigin(x);
+          })
+          .catch(() => {});
         from(incoming.parameters.From || "Unknown caller");
         set("Ringing");
         note("");
@@ -167,6 +176,12 @@ export default function TestPhone({
       {message && <p role="status">{message}</p>}
       {caller && (
         <p>
+          <strong>
+            {origin
+              ? [origin.source, origin.firm_code, origin.campaign].join(" · ")
+              : "Source pending"}
+          </strong>
+          <br />
           <b>{match?.name || "Incoming test call"}</b> · {caller}{" "}
           {match?.dnc ? " · Do not contact" : ""}
         </p>

@@ -8,7 +8,13 @@ import {
   type Desk,
   type Input,
 } from "./domain";
-export function wrap(d: Desk, p: Input, now: string, id: string) {
+export function wrap(
+  d: Desk,
+  p: Input,
+  now: string,
+  id: string,
+  attribution?: import("./sources").Attribution,
+) {
   const old = d.items.find((x) => x.id === p.id);
   check(!p.id || old, "Contact no longer available.");
   check(
@@ -29,7 +35,7 @@ export function wrap(d: Desk, p: Input, now: string, id: string) {
       email: p.email!,
       phone: p.phone!,
       owner: old?.owner || d.me,
-      source: old?.source || "Inbound phone",
+      source: old?.source || attribution?.source || "Inbound phone",
       value: String(old?.value ?? 0),
     },
     now,
@@ -64,6 +70,7 @@ export function wrap(d: Desk, p: Input, now: string, id: string) {
   result.item.revision = initial.revision;
   result.e.detail.seconds = seconds;
   result.e.detail.intake = questions.map((q) => [q, initial.answers[q] || ""]);
+  if (attribution) result.e.detail.attribution = attribution;
   result.e.detail.session = val(p.session, 80, true);
   if (p.transcript) {
     check(

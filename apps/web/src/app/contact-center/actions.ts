@@ -1,4 +1,6 @@
 "use server";
+import { verifiedLeg, inventory } from "./source-lookup";
+import { updateDirectory, resolveRoute } from "./sources";
 import { wrap } from "./wrap";
 import { prisma } from "@emgloop/database";
 import { randomUUID as uid } from "crypto";
@@ -280,6 +282,8 @@ export async function refreshDesk() {
 }
 export async function mutate(p: Input) {
   try {
+    const actor = p.op === "wrap" ? await identity(prisma) : null;
+    const leg = actor ? await verifiedLeg(actor, p.session || "") : undefined;
     return await prisma.$transaction(
       async (db) => {
         const first = await identity(db);
@@ -290,6 +294,21 @@ export async function mutate(p: Input) {
         const d = await readDesk(db, a, true);
         if (p.op === "presence") {
           await db.$executeRaw`UPDATE loop_center.members SET presence=${option(p.presence, ["Available", "Away", "Offline"])} WHERE id=${a.id}`;
+        } else if (p.op === "directory") {
+          check(a.role === "Manager", "Manager access required.");
+          const book = updateDirectory(
+            d.firm,
+            p,
+            inventory(a.firm),
+            uid(),
+            Date.now(),
+          );
+          await db.$executeRaw`UPDATE loop_center.firms SET settings=jsonb_set(settings,'{directory}',${JSON.stringify(book)}::jsonb),revision=revision+1 WHERE id=${a.firm}`;
+          await audit(db, a.firm, a.id, "Campaign sources updated", null, {
+            action: p.action,
+            campaign: p.campaign,
+            did: p.did || p.numbers,
+          });
         } else if (p.op === "settings") {
           check(
             a.role === "Manager" && Number(p.rev) === d.firm.revision,
@@ -311,6 +330,7 @@ export async function mutate(p: Input) {
             "Use 1–16 unique questions, each up to 160 characters.",
           );
           const settings: Settings = {
+            ...d.firm.settings,
             questions,
             brand: val(p.brand ?? "", 60),
             follow: number(p.follow, 720),
@@ -333,9 +353,16 @@ export async function mutate(p: Input) {
             >`SELECT item FROM loop_center.events WHERE firm=${a.firm} AND actor=${a.id} AND kind='Call logged' AND detail->>'session'=${session} LIMIT 1`;
             if (prior) return { error: "", item: prior.item };
           }
+          let source;
+          if (leg && actor?.id === a.id && actor.firm === a.firm) {
+            const [row] = await db.$queryRaw<
+              { book: import("./sources").Directory | null }[]
+            >`SELECT settings->'directory' book FROM loop_center.firms WHERE id=${a.firm}`;
+            if (row?.book) source = resolveRoute(row.book, leg.did, leg.time);
+          }
           const { item, e } =
             p.op === "wrap"
-              ? wrap(d, p, now(), uid())
+              ? wrap(d, p, now(), uid(), source)
               : transition(d, p, now(), uid());
           if (p.op === "new" || (p.op === "wrap" && !p.id)) {
             await db.$executeRaw`INSERT INTO loop_center.records(id,firm,owner,data) VALUES(${item.id},${a.firm},${item.owner || null},${JSON.stringify(item)}::jsonb)`;

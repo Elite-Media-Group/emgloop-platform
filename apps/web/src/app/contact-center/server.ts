@@ -1,4 +1,5 @@
 import "server-only";
+import { inventory } from "./source-lookup";
 import { prisma, type Prisma } from "@emgloop/database";
 import { cookies } from "next/headers";
 import { requireWorkspacePermission } from "../../workspaces/guard";
@@ -93,6 +94,8 @@ export async function readDesk(
     events,
     period: period(),
   };
+  if (auth.role !== "Manager") delete firm.settings.directory;
+  else result.inventory = inventory(id);
   if (auth.role === "Manager") {
     const [u] = await db.$queryRaw<
       { data: Usage }[]
