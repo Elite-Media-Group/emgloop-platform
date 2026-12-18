@@ -1,9 +1,9 @@
 "use client";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import type { Account } from "../server";
 import { manage, linkCompany } from "../actions";
-import { previewTelecom } from "../telecom-actions";
+import { previewTelecom, scheduledTelecom } from "../telecom-actions";
 import type { TelecomSummary } from "../telecom-cost";
 import { type Input, plans, templates, blankUsage, estimate } from "../domain";
 import {
@@ -52,6 +52,8 @@ export default function Console({
   const [copyCarrier,setCopyCarrier]=useState(false);
   const f = accounts.find((x) => x.id === id);
   const imported=carrier?.firm===id?carrier.data:null;
+  const [scheduled,setScheduled]=useState<Awaited<ReturnType<typeof scheduledTelecom>>>(null);
+  useEffect(()=>{let alive=true;setScheduled(null);if(id)scheduledTelecom(id,period).then(x=>{if(alive)setScheduled(x);}).catch(()=>{});return()=>{alive=false;};},[id,period]);
   async function importCarrier(){
     if(!f||busy)return;
     B(true);N("");setCopyCarrier(false);setCarrier(null);
@@ -246,6 +248,13 @@ export default function Console({
                     zeroes. These figures update the client's estimate. Review reconciled totals
                     separately before preparing an invoice. No payments are initiated.
                   </p>
+                  {scheduled && <div className="note">
+                    <b>Stored daily carrier observations</b>
+                    <p>{scheduled.days} days captured · {scheduled.since} through {scheduled.through}; verify there are no missing dates or unsettled prices.</p>
+                    <p>Carrier resources {money(scheduled.cost)} · {scheduled.calls} call legs · {scheduled.messages} messages · {scheduled.unresolved} unresolved</p>
+                    <p>30% markup estimate: {money(Math.round(scheduled.cost*130)/100)}. DID rental is separate at actual provider cost. This is not yet a verified bill.</p>
+                    {!scheduled.unresolved && <button type="button" onClick={()=>{setCarrier({firm:id,data:{period,calls:scheduled.calls,messages:scheduled.messages,minutes:Math.round(scheduled.seconds/60*100)/100,carrierCost:scheduled.cost,buyerCost:Math.round(scheduled.cost*130)/100,unresolved:0,fetchedAt:scheduled.fetchedAt}});setCopyCarrier(true);}}>Use observed totals as draft inputs</button>}
+                  </div>}
                   <button type="button" onClick={importCarrier}>Retrieve Twilio pilot costs</button>
                   {imported && <div className="note">
                     <b>Provider snapshot · {new Date(imported.fetchedAt).toLocaleString()}</b>

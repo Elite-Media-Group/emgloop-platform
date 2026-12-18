@@ -21,3 +21,9 @@ test("unpriced, credits and currencies require reconciliation; out-of-period and
   assert.equal(monthBounds("2026-12").last,"2026-12-31");
   assert.throws(()=>monthBounds("2026-13"));
 });
+test("daily snapshots assign child leg price to its own UTC day without double-counting root minutes",()=>{
+ const root=call(1,{start_time:"2026-12-30T23:59:00Z"});
+ const leg=call(2,{parent_call_sid:root.sid,direction:"outbound-dial",to:"client:pilot",start_time:"2026-12-31T00:00:00Z"});
+ const result=summarizeTelecom({account,did,period:"2026-12",day:"2026-12-31",calls:[root,leg],messages:[],fetchedAt:now});
+ assert.equal(result.calls,1);assert.equal(result.minutes,0);assert.equal(result.carrierCost,0.011111);
+});

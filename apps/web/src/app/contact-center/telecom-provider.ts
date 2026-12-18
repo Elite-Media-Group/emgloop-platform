@@ -4,13 +4,15 @@ const origin="https://api.twilio.com";
 const did="+14433028681";
 // Only the isolated EMG-owned pilot. Never extrapolate from account-wide
 // totals to other clients or assume rental charges from list prices.
-export async function collectPilotTelecom(firm:string,month:string) {
+export async function collectPilotTelecom(firm:string,month:string,day?:string) {
   const env=process.env,account=env.LOOP_CENTER_TWILIO_ACCOUNT_SID,
     key=env.LOOP_CENTER_TWILIO_KEY_SID,secret=env.LOOP_CENTER_TWILIO_KEY_SECRET;
   if(firm!==env.LOOP_CENTER_VOICE_PILOT_FIRM||env.LOOP_CENTER_VOICE_PILOT!=="enabled"||
     !account||!/^AC[\da-f]{32}$/i.test(account)||!key||!/^SK[\da-f]{32}$/i.test(key)||!secret)
     throw Error("Twilio pilot not configured");
-  const bounds=monthBounds(month), start=bounds.start.slice(0,10), end=bounds.last;
+  const bounds=monthBounds(month), start=day||bounds.start.slice(0,10), end=day||bounds.last;
+  if(day && (!/^20\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(day)||!day.startsWith(month+"-")||new Date(day+"T00:00:00Z").toISOString().slice(0,10)!==day))throw Error("Invalid day");
+  const callStart=new Date(Date.parse(start+"T00:00:00Z")-86400000).toISOString().slice(0,10);
   if(month>new Date().toISOString().slice(0,7)) throw Error("Future month");
   const root="/2010-04-01/Accounts/"+account+"/";
   const auth="Basic "+Buffer.from(key+":"+secret).toString("base64");
@@ -48,8 +50,8 @@ export async function collectPilotTelecom(firm:string,month:string) {
     return rows;
   }
   const [inbound,outbound,received,sent]=await Promise.all([
-    readList("Calls",{To:did,"StartTime>":start,"StartTime<":end}),
-    readList("Calls",{From:did,"StartTime>":start,"StartTime<":end}),
+    readList("Calls",{To:did,"StartTime>":callStart,"StartTime<":end}),
+    readList("Calls",{From:did,"StartTime>":callStart,"StartTime<":end}),
     readList("Messages",{To:did,"DateSent>":start,"DateSent<":end}),
     readList("Messages",{From:did,"DateSent>":start,"DateSent<":end}),
   ]);
@@ -68,5 +70,5 @@ export async function collectPilotTelecom(firm:string,month:string) {
     }
   }
   return summarizeTelecom({account,did,period:month,calls:[...calls.values()],
-    messages:[...received,...sent],fetchedAt:new Date().toISOString()});
+    messages:[...received,...sent],day,fetchedAt:new Date().toISOString()});
 }
