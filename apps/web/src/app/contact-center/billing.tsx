@@ -83,11 +83,17 @@ export default function Billing({ firm, practice }: { firm: Firm; practice?: boo
         <p>QuickBooks balances reflect the latest staff accounting refresh. Use the invoice from EMG to pay through QuickBooks.</p>
         {b.invoiceStatusUnavailable && <p>Invoice status is unavailable; check the original QuickBooks invoice.</p>}
         {!b.invoiceStatusUnavailable && !b.invoices.length && <p>No recorded Contact Center invoices.</p>}
-        {b.invoices.map((i)=><div className="line" key={i.period}>
+        {b.invoices.map((i)=><details key={i.period}>
+          <summary className="line">
           <div className="grow"><b>{i.period} {i.invoice ? "· #" + i.invoice : ""}</b><small>{i.asOf ? "As of " + i.asOf : "Awaiting accounting refresh"}{i.due ? " · Due " + i.due : ""}</small></div>
           <span>{i.open===null ? "Pending" : i.open<=0 ? "Closed" : money(i.open)+" open"}</span>
           {i.total!==null && <b>{money(i.total)}</b>}
-        </div>)}
+          </summary>
+          {i.lines.length > 0 && <div><h3>Invoice line items</h3>{i.lines.map((l,n)=><div className="line" key={n}><span>{l.description || "Service"}</span><b>{money(l.amount)}</b></div>)}</div>}
+          <h3>Recorded payment history</h3>
+          {i.payments === null ? <p>Payment history is unavailable until the accounting refresh succeeds.</p> : i.payments.length ? i.payments.map((p,n)=><div className="line" key={n}><span>{p.date}</span><b>{money(p.amount)}</b></div>) : <p>No unambiguous linked payments in this accounting snapshot.</p>}
+          <small>Credits or other adjustments may affect the remaining balance. Refer to your QuickBooks invoice for complete details.</small>
+        </details>)}
       </section>
     </fieldset>
   );
