@@ -12,6 +12,8 @@ import {
   type ReportRow,
 } from "./model";
 import { bookAction } from "./actions";
+import CenterBilling from "./CenterBilling";
+import type { CenterReview } from "./center-model";
 import "./books.css";
 const line = (): Line => ({
   qty: 1,
@@ -27,9 +29,11 @@ const short = (s: string) => s.slice(5).replace("-", "/") + "/" + s.slice(2, 4);
 export default function Dashboard({
   data: d,
   connection,
+  center = [],
 }: {
   data: View;
   connection: string;
+  center?: CenterReview[];
 }) {
   const b = d.book,
     f = d.base,
@@ -401,6 +405,7 @@ export default function Dashboard({
           "Overview",
           "Invoices",
           "Drafts",
+          "Contact Center",
           "Customers",
           "Payables",
           "Reports",
@@ -674,6 +679,7 @@ export default function Dashboard({
                   ))}
               </section>
             )}
+            {page === "Contact Center" && <CenterBilling reviews={center} book={b} today={d.today} onSaved={(message)=>{go("Drafts"); M(message); router.refresh();}} />}
             {page === "Drafts" && (
               <section>
                 <h2>Invoice review</h2>
@@ -700,6 +706,7 @@ export default function Dashboard({
                     <p>
                       {x.date} → {x.due}
                     </p>
+                    {x.center && <p>Contact Center · {x.center.period} · reviewed usage revision {x.center.revision}. {x.ach ? "ACH requested." : "QuickBooks payment settings."}</p>}
                     {x.lines.map((l, i) => (
                       <p key={i}>
                         {l.name} · {l.description} · {l.qty} × {usd(l.rate)} ={" "}
@@ -708,7 +715,7 @@ export default function Dashboard({
                     ))}
                     {status === "Draft" && (
                       <div className="bk-actions">
-                        <button onClick={() => start(x, id)}>Edit</button>
+                        {x.center ? <button onClick={() => go("Contact Center")}>Refresh review</button> : <button onClick={() => start(x, id)}>Edit</button>}
                         <button onClick={() => act("archive", id)}>
                           Archive
                         </button>

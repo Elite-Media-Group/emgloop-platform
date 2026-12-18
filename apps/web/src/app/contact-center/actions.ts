@@ -27,8 +27,7 @@ import {
   type Settings,
   type Usage,
 } from "./domain";
-import { sandbox, recharge, balance, account } from "./pay";
-import { usagePosting, type Firm } from "./domain";
+import type { Firm } from "./domain";
 const now = () => new Date().toISOString();
 function fail(e: unknown) {
   return {
@@ -167,7 +166,6 @@ async function member(
 }
 export async function manage(p: Input) {
   const s = await staff(true);
-  let ref = "";
   try {
     const result = await prisma.$transaction(async (db) => {
       let id = val(p.firm ?? "", 60);
@@ -233,25 +231,7 @@ export async function manage(p: Input) {
  SELECT ${id},${period()},${u.revision}::int,${JSON.stringify(u)}::jsonb,${s.userId}
  WHERE (SELECT coalesce(max(revision),0) FROM loop_center.usage WHERE firm=${id} AND period=${period()})=${u.revision - 1} ON CONFLICT DO NOTHING`;
         check(n, "Usage changed. Refresh and review.");
-        if (sandbox()) {
-          const month = period();
-          const [row] = await db.$queryRaw<
-            { posted: string }[]
-          >`SELECT coalesce(-sum(delta),0)::text posted FROM loop_center.ledger WHERE firm=${id} AND kind=${"Usage " + month}`;
-          const prefs = await account(db, id);
-          const { delta, crossed } = usagePosting(
-            f,
-            u,
-            Number(row!.posted),
-            await balance(db, id),
-            prefs.threshold,
-          );
-          if (delta) {
-            const key = ["usage", id, month, u.revision].join("-");
-            await db.$executeRaw`INSERT INTO loop_center.ledger(ref,firm,kind,amount,delta) VALUES(${key},${id},${"Usage " + month},${delta},${delta})`;
-            if (prefs.auto_enabled && crossed) ref = key;
-          }
-        }
+
       } else
         return {
           error: "",
@@ -261,15 +241,6 @@ export async function manage(p: Input) {
       await audit(db, id, s.userId, action);
       return { error: "", firm: id, code: "" };
     });
-    if (ref)
-      try {
-        await recharge(result.firm, ref);
-      } catch {
-        return {
-          error:
-            "Usage saved. Check the failed test recharge in Stripe and refresh.",
-        };
-      }
     return result;
   } catch (e) {
     return fail(e);

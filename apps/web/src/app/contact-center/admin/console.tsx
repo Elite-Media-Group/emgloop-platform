@@ -229,9 +229,8 @@ export default function Console({
                   <h2>Monthly usage · {period} UTC</h2>
                   <p>
                     Enter verified month-to-date totals. Use zero only for known
-                    zeroes. These figures update the client’s estimate. Test
-                    billing, when connected, posts the change to the sandbox
-                    balance. No real charges.
+                    zeroes. These figures update the client's estimate. Review reconciled totals
+                    separately before preparing an invoice. No payments are initiated.
                   </p>
                   <form
                     key={usage.revision}
@@ -315,7 +314,8 @@ export default function Console({
                 </section>
                 <section>
                   <h2>Economics</h2>
-                  <p>Full subscription · {money(forecast.base)}</p>
+                  <p>Full subscription list estimate · {money(forecast.base)}</p>
+                  <a href="https://app.emgloop.com/app/admin/accounting" target="_blank" rel="noreferrer">QuickBooks invoice review →</a>
                   {usage.verified ? (
                     <>
                       <p>Client estimate · {money(forecast.bill)}</p>
@@ -436,7 +436,7 @@ export default function Console({
                     "Usage ledger · manual",
                     "Voice · disconnected",
                     "AI & transcription · disconnected",
-                    "Payments · no live charges",
+                    "Payments · QuickBooks invoice review only",
                   ].map((x) => (
                     <div className="line" key={x}>
                       {x}
