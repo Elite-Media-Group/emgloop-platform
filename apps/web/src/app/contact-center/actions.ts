@@ -338,6 +338,12 @@ export async function mutate(p: Input) {
             p.op === "wrap"
               ? wrap(d, p, now(), uid(), source)
               : transition(d, p, now(), uid());
+          if(p.op==="wrap" && source && leg && /^CA[0-9a-f]{32}$/i.test(leg.parentSid)){
+            // Only verified Twilio parent/arrival data can establish a reportable referral.
+            e.detail.verifiedReferral=leg.parentSid;
+            e.detail.arrivalAt=new Date(leg.time).toISOString();
+            e.detail.intakeComplete=item.intakeState==="Complete";
+          }
           if (p.op === "new" || (p.op === "wrap" && !p.id)) {
             await db.$executeRaw`INSERT INTO loop_center.records(id,firm,owner,data) VALUES(${item.id},${a.firm},${item.owner || null},${JSON.stringify(item)}::jsonb)`;
           } else {

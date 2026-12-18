@@ -137,6 +137,9 @@ export type Entry = {
     seconds?: number;
     session?: string;
     attribution?: import("./sources").Attribution;
+    verifiedReferral?: string;
+    arrivalAt?: string;
+    intakeComplete?: boolean;
     intake?: string[][];
     screening?: string[][];
     transcript?: string;

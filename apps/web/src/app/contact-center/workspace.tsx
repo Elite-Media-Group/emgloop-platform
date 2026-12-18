@@ -14,6 +14,7 @@ import { wrap } from "./wrap";
 import TestPhone from "./test-phone";
 import AudioCheck from "./audio-check";
 import Billing from "./billing";
+import { SourceReports } from "./source-reports";
 import { useState, useEffect, useRef } from "react";
 import {
   type Desk,
@@ -135,6 +136,9 @@ export default function Workspace({
   useEffect(() => {
     if (location.hash === "#billing") {
       P("Billing");
+      history.replaceState(null, "", location.pathname);
+    } else if (location.hash === "#source-reports") {
+      P("Source reports");
       history.replaceState(null, "", location.pathname);
     }
   }, []);
@@ -1006,6 +1010,7 @@ export default function Workspace({
               "Phone Numbers",
               "Routing",
               "Automations",
+              "Source reports",
               "Usage",
               "Billing",
               "Settings",
@@ -1645,6 +1650,7 @@ export default function Workspace({
                 ))}
               </section>
             )}
+            {page === "Source reports" && manager && <SourceReports practice={!!d.practice}/>}
             {page === "Automations" && manager && (
               <section>
                 <h2>Follow-up after no answer or voicemail</h2>
