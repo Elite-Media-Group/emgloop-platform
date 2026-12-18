@@ -747,6 +747,8 @@ export default function Workspace({
                           (e.kind === "Call logged" && !!e.detail.intake),
                       )}
                       item={x.id}
+                      manager={manager}
+                      documents={x.documents||[]}
                       practice={!!d.practice}
                     />
                   )}
