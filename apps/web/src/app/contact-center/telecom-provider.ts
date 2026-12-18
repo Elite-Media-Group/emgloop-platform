@@ -27,7 +27,7 @@ export async function collectPilotTelecom(firm:string,month:string,day?:string) 
         throw Error("Incomplete provider pagination");
       const res=await fetch(next,{headers:{Authorization:auth},cache:"no-store",redirect:"error",
         signal:AbortSignal.timeout(Math.min(5000,Math.max(1,deadline-Date.now())))});
-      if(!res.ok) throw Error("Provider request unavailable");
+      if(!res.ok) throw Error("Provider "+kind+" HTTP "+res.status);
       const payload=await res.json() as Record<string,unknown>;
       const list=payload[kind.toLowerCase()];
       if(!Array.isArray(list)) throw Error("Unexpected provider response");
