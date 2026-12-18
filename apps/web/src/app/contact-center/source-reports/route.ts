@@ -61,7 +61,7 @@ export async function POST(req:Request){
       return new Response(result.csv,{headers:{...headers,"Content-Type":"text/csv; charset=utf-8","Content-Disposition":'attachment; filename="source-report.csv"'}});
     }
     if(p.op==="history"){
-      const records=await db.$queryRaw<{id:string;day:string;count:number;state:string}[]>`SELECT id::text,local_day::text day,row_count count,state FROM loop_center.source_report_runs
+      const records=await db.$queryRaw<{id:string;day:string;count:number;state:string}[]>`SELECT id::text,local_day::text AS "day",row_count AS "count",state FROM loop_center.source_report_runs
        WHERE firm=${a.firm} AND source=${source.id} AND config_revision=${config.revision} ORDER BY local_day DESC LIMIT 30`;
       return Response.json(records,{headers});
     }

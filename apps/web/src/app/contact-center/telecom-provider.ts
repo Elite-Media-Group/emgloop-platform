@@ -13,6 +13,9 @@ export async function collectPilotTelecom(firm:string,month:string,day?:string) 
   const bounds=monthBounds(month), start=day||bounds.start.slice(0,10), end=day||bounds.last;
   if(day && (!/^20\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(day)||!day.startsWith(month+"-")||new Date(day+"T00:00:00Z").toISOString().slice(0,10)!==day))throw Error("Invalid day");
   const callStart=new Date(Date.parse(start+"T00:00:00Z")-86400000).toISOString().slice(0,10);
+  // Calls use a strict before-date bound. Include the next day as the API
+  // upper boundary, then allocate only the exact requested interval locally.
+  const endAfter=new Date(Date.parse(end+"T00:00:00Z")+86400000).toISOString().slice(0,10);
   if(month>new Date().toISOString().slice(0,7)) throw Error("Future month");
   const root="/2010-04-01/Accounts/"+account+"/";
   const auth="Basic "+Buffer.from(key+":"+secret).toString("base64");
@@ -27,7 +30,7 @@ export async function collectPilotTelecom(firm:string,month:string,day?:string) 
         throw Error("Incomplete provider pagination");
       const res=await fetch(next,{headers:{Authorization:auth},cache:"no-store",redirect:"error",
         signal:AbortSignal.timeout(Math.min(5000,Math.max(1,deadline-Date.now())))});
-      if(!res.ok) throw Error("Provider request unavailable");
+      if(!res.ok) throw Error("Provider "+kind+" HTTP "+res.status);
       const payload=await res.json() as Record<string,unknown>;
       const list=payload[kind.toLowerCase()];
       if(!Array.isArray(list)) throw Error("Unexpected provider response");
@@ -50,10 +53,10 @@ export async function collectPilotTelecom(firm:string,month:string,day?:string) 
     return rows;
   }
   const [inbound,outbound,received,sent]=await Promise.all([
-    readList("Calls",{To:did,"StartTime>":callStart,"StartTime<":end}),
-    readList("Calls",{From:did,"StartTime>":callStart,"StartTime<":end}),
-    readList("Messages",{To:did,"DateSent>":start,"DateSent<":end}),
-    readList("Messages",{From:did,"DateSent>":start,"DateSent<":end}),
+    readList("Calls",{To:did,"StartTime>":callStart,"StartTime<":endAfter}),
+    readList("Calls",{From:did,"StartTime>":callStart,"StartTime<":endAfter}),
+    readList("Messages",{To:did,"DateSent>":start,"DateSent<":endAfter}),
+    readList("Messages",{From:did,"DateSent>":start,"DateSent<":endAfter}),
   ]);
   const calls=new Map([...inbound,...outbound].filter(x=>x.account_sid===account).map(x=>[x.sid,x]));
   // Query each owned root's descendants by provider parent SID. Shared account
