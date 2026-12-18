@@ -24,7 +24,7 @@ export async function account(db: DB, firm: string): Promise<Account> {
     SELECT profile,revision,requested FROM loop_center.billing WHERE firm=${firm}`;
   return a ?? { profile: {}, revision: 0, requested: null };
 }
-type InvoiceSummary = { period: string; invoice: string | null; due: string | null; total: number | null; open: number | null; asOf: string | null };
+type InvoiceSummary = { period: string; invoice: string | null; due: string | null; total: number | null; open: number | null; asOf: string | null; lines: { description: string; amount: number }[]; payments: { date: string; amount: number }[] | null };
 export async function billingView(firm: string) {
   const profile = await account(prisma, firm);
   // Expose only posted records explicitly bound to this firm, with a matching
@@ -35,7 +35,12 @@ export async function billingView(firm: string) {
       SELECT d.data->'center'->>'period' period,
         i.value->>'num' invoice, i.value->>'due' due,
         (i.value->>'total')::float8 total, (i.value->>'open')::float8 open,
-        CASE WHEN i.value IS NOT NULL THEN a.current_book->>'date' END "asOf"
+        CASE WHEN i.value IS NOT NULL THEN a.current_book->>'date' END "asOf",
+        coalesce((SELECT jsonb_agg(jsonb_build_object('description', l->>'description', 'amount', l->'amount')) FROM jsonb_array_elements(coalesce(i.value->'lines','[]'::jsonb)) l),'[]'::jsonb) lines,
+        CASE WHEN i.value IS NOT NULL AND jsonb_typeof(a.current_book->'payments')='array' THEN
+          coalesce((SELECT jsonb_agg(jsonb_build_object('date', p->>'date', 'amount', p->'amount') ORDER BY p->>'date' DESC)
+            FROM jsonb_array_elements(a.current_book->'payments') p WHERE p->>'invoice'=d.remote_id AND p->>'customer'=d.data->>'customer'),'[]'::jsonb)
+        END payments
       FROM loop_center.firms f
       JOIN loop_books.drafts d ON d.org=f.org AND d.data->'center'->>'firm'=f.id AND d.status='Recorded' AND d.remote_id IS NOT NULL
       JOIN loop_books.account a ON a.org=f.org
