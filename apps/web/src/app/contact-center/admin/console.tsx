@@ -3,6 +3,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Account } from "../server";
 import { manage, linkCompany } from "../actions";
+import { previewTelecom } from "../telecom-actions";
+import type { TelecomSummary } from "../telecom-cost";
 import { type Input, plans, templates, blankUsage, estimate } from "../domain";
 import {
   Shell,
@@ -19,7 +21,7 @@ import {
 } from "../ui";
 const labels = {
   minutes: "Connected minutes",
-  voice: "Carrier voice cost ($)",
+  voice: "Carrier voice + messaging cost ($)",
   grid: "Additional routing cost ($)",
   recording: "Recording minutes",
   transcription: "Transcription minutes",
@@ -46,7 +48,18 @@ export default function Console({
     [busy, B] = useState(false),
     [code, C] = useState(""),
     [q, F] = useState("");
+  const [carrier, setCarrier]=useState<{firm:string;data:TelecomSummary}|null>(null);
+  const [copyCarrier,setCopyCarrier]=useState(false);
   const f = accounts.find((x) => x.id === id);
+  const imported=carrier?.firm===id?carrier.data:null;
+  async function importCarrier(){
+    if(!f||busy)return;
+    B(true);N("");setCopyCarrier(false);setCarrier(null);
+    try{
+      const result=await previewTelecom(f.id,period);
+      if(result.data)setCarrier({firm:f.id,data:result.data});else N(result.error||"Carrier snapshot unavailable.");
+    }catch{N("Carrier snapshot unavailable.");}finally{B(false);}
+  }
   const router = useRouter();
   async function send(p: Input) {
     if (busy) return;
@@ -65,6 +78,7 @@ export default function Console({
       if ("code" in r && typeof r.code === "string") C(r.code);
       M(false);
       N("Changes saved.");
+      setCarrier(null);setCopyCarrier(false);
       router.refresh();
     } catch {
       N("Unable to save. Verify your staff permissions and refresh.");
@@ -232,8 +246,17 @@ export default function Console({
                     zeroes. These figures update the client's estimate. Review reconciled totals
                     separately before preparing an invoice. No payments are initiated.
                   </p>
+                  <button type="button" onClick={importCarrier}>Retrieve Twilio pilot costs</button>
+                  {imported && <div className="note">
+                    <b>Provider snapshot · {new Date(imported.fetchedAt).toLocaleString()}</b>
+                    <p>{imported.calls} call legs · {imported.messages} messages · {imported.minutes} connected minutes</p>
+                    <p>Resource costs {money(imported.carrierCost)} · 30% markup estimate {money(imported.buyerCost)}</p>
+                    <p>Reconcile against the carrier statement: recording, add-on costs, unpriced or failed messages, boundary calls, credits, and number rental are not automatically included. No invoice or payment has been created.</p>
+                    {imported.unresolved ? <p className="warn">{imported.unresolved} unavailable or unresolved resource prices. Do not save as verified.</p>
+                    : <button type="button" onClick={()=>setCopyCarrier(true)}>Use resource totals as draft inputs</button>}
+                  </div>}
                   <form
-                    key={usage.revision}
+                    key={String(usage.revision)+":"+id+":"+(copyCarrier?imported?.fetchedAt||"":"")}
                     onSubmit={(e) => {
                       e.preventDefault();
                       send({
@@ -250,7 +273,7 @@ export default function Console({
                             name={k}
                             type="number"
                             key={k}
-                            value={usage.verified ? usage[k] : ""}
+                            value={copyCarrier && imported && !imported.unresolved && k==="minutes" ? imported.minutes : copyCarrier && imported && !imported.unresolved && k==="voice" ? imported.carrierCost : usage.verified ? usage[k] : ""}
                             label={labels[k]}
                             required
                           />
@@ -574,3 +597,4 @@ export default function Console({
     </Shell>
   );
 }
+
