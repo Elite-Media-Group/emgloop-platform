@@ -42,6 +42,7 @@ function withPathname(req: NextRequest) {
 export function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
   const hostname = req.headers.get('host') ?? req.nextUrl.hostname;
+  if (hostname === 'contact.emgloop.com' && /^\/contact-center\/source-reports\/?$/.test(pathname)) return withPathname(req);
   if (hostname === 'contact.emgloop.com') {
     if (pathname === '/contact-center' || pathname === '/contact-center/' ||
         /^\/contact-center\/(agent|client|files|return-requests|return-upload(?:\/api)?)\/?$/.test(pathname) ||
