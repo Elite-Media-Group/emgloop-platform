@@ -16,9 +16,9 @@ export async function rowsFor(db:DB,c:ReportConfig,through:string){
  // Older events without a provider parent have no proven distinct intake identity.
  const referrals=await db.$queryRaw<Referral[]>`
    SELECT DISTINCT ON(e.detail->>'verifiedReferral')
-    e.id::text id,e.detail->'attribution'->>'sourceId' "sourceId",
-    e.detail->'attribution'->>'firm_code' "firmCode",e.detail->'attribution'->>'campaign' campaign,
-    e.detail->>'arrivalAt' arrival,e.logged::text logged,e.detail->>'outcome' outcome,
+    e.id::text AS id,e.detail->'attribution'->>'sourceId' AS "sourceId",
+    e.detail->'attribution'->>'firm_code' AS "firmCode",e.detail->'attribution'->>'campaign' AS campaign,
+    e.detail->>'arrivalAt' AS arrival,e.logged::text AS logged,e.detail->>'outcome' AS outcome,
     e.detail->>'intakeComplete'='true' AS complete
    FROM loop_center.events e
    WHERE e.firm=${c.firm} AND e.kind='Call logged' AND e.detail->'attribution'->>'sourceId'=${c.source}
