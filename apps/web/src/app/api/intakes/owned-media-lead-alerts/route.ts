@@ -17,10 +17,10 @@ export async function POST(request: Request) {
   if (!to || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
     return Response.json({ error: 'alert_recipient_unavailable' }, { status: 503 });
   }
-  const results = await Promise.all([
+  const results = await Promise.all(([
     ['careinmycity.com', 'New CareInMyCity care request'],
     ['petsinmycity.com', 'New PetsInMyCity vet request'],
-  ].map(([domain, subject]) => deliver(domain, subject, to)));
+  ] as const).map(([domain, subject]) => deliver(domain, subject, to)));
   const totals = results.reduce((sum, row) => ({ sent: sum.sent + row.sent,
     retry: sum.retry + row.retry, review: sum.review + row.review }), { sent: 0, retry: 0, review: 0 });
   return Response.json(totals, { status: totals.retry ? 503 : 200 });
