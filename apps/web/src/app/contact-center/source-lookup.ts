@@ -59,7 +59,7 @@ export async function verifiedLeg(user: User | null, sid: string) {
       return;
     const time = Date.parse(parent.date_created);
     if (Number.isFinite(time))
-      return { did: parent.to as string, time, from: parent.from as string };
+      return { did: parent.to as string, time, from: parent.from as string, parentSid: parent.sid as string };
   } catch {
     return;
   }
