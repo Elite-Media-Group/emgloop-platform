@@ -24,6 +24,7 @@ export type TelecomSummary = {
   buyerCost: number;
   unresolved: number;
   fetchedAt: string;
+  seconds?: number;
 };
 export function monthBounds(period: string) {
   if (!/^20\d{2}-(0[1-9]|1[0-2])$/.test(period)) throw Error("Invalid billing month");
@@ -43,9 +44,16 @@ function charge(resource: CostResource) {
 }
 export function summarizeTelecom(input: {
   account: string; did: string; period: string; calls: CostResource[];
-  messages: CostResource[]; fetchedAt: string;
+  messages: CostResource[]; fetchedAt: string; day?: string;
 }): TelecomSummary {
-  const bounds=monthBounds(input.period), dates=(x: CostResource, call:boolean)=>{
+  let bounds=monthBounds(input.period);
+  if(input.day){
+    if(!/^20\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(input.day)||!input.day.startsWith(input.period+"-"))throw Error("Invalid day");
+    const start=new Date(input.day+"T00:00:00Z");
+    if(start.toISOString().slice(0,10)!==input.day)throw Error("Invalid day");
+    bounds={start:start.toISOString(),end:new Date(+start+86400000).toISOString(),last:input.day};
+  }
+  const dates=(x: CostResource, call:boolean)=>{
     const time=Date.parse((call?x.start_time:x.date_sent)||x.date_created||"");
     return Number.isFinite(time)&&time>=Date.parse(bounds.start)&&time<Date.parse(bounds.end);
   };
@@ -81,6 +89,6 @@ export function summarizeTelecom(input: {
   for(const c of calls) if(!c.parent_call_sid&&c.status==="completed"&&
     typeof c.duration==="string"&&/^\d{1,7}$/.test(c.duration)) seconds+=Number(c.duration);
   return {period:input.period,calls:calls.length,messages:messages.length,
-    minutes:Math.round(seconds/60*100)/100,carrierCost:micro/1e6,
+    minutes:Math.round(seconds/60*100)/100,seconds,carrierCost:micro/1e6,
     buyerCost:Math.round(micro*1.3/10000)/100,unresolved,fetchedAt:input.fetchedAt};
 }
