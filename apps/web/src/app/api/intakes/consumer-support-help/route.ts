@@ -68,7 +68,7 @@ export async function POST(request: Request) {
           organizationId, customerId: customer.id, externalId,
           provider: 'website', channel: 'OTHER', kind: 'FORM_SUBMISSION', direction: 'INBOUND',
           summary: 'Consumer Support Help pest control inquiry',
-          metadata: { landingPath, service: 'pest-control', zip, state, consent: true },
+          metadata: { landingPath, service: 'pest-control', zip, state, consent: true, leadAlert: 'pending' },
         },
       });
     });
