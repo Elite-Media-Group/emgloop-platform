@@ -7,7 +7,8 @@ const fail=(status=403)=>new Response(null,{status,headers});
 export async function POST(req:Request){
  if(req.headers.get("x-loop-report")!=="1")return fail();
  try{
-  const a=await identity(prisma);if(!a||a.role!=="Manager")return fail();
+  // Preview, export, configuration and delivery remain locked to the approved EMG pilot.
+  const a=await identity(prisma);if(!a||a.role!=="Manager"||process.env.LOOP_CENTER_SOURCE_REPORT_PILOT!=="enabled"||!process.env.LOOP_CENTER_VOICE_PILOT_FIRM||a.firm!==process.env.LOOP_CENTER_VOICE_PILOT_FIRM)return fail();
   const p=await req.json();
   if(!p||typeof p.op!=="string")return fail(400);
   if(p.op==="sources")return Response.json(await reportingSources(prisma,a.firm),{headers});
