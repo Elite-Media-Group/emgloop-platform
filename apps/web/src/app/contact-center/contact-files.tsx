@@ -1,6 +1,7 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
 import { validDocument } from "./file-policy";
+import { SecureReturns } from "./secure-returns";
 type Row = { id: string; name: string; file?: File; folder: string };
 const demo = new Map<string, Row[]>();
 export default function ContactFiles({
@@ -8,11 +9,13 @@ export default function ContactFiles({
   practice,
   manager = false,
   intakes = [],
+  documents = [],
 }: {
   item: string;
   practice: boolean;
   manager?: boolean;
   intakes?: { id: string; at: string }[];
+  documents?: {id:string;name:string;received:boolean}[];
 }) {
   const company = item === "company";
   const folders = company
@@ -167,6 +170,7 @@ export default function ContactFiles({
         </>
       )}
       <p role="status">{busy ? "Working…" : message}</p>
+      {!company && <SecureReturns item={item} folder={folder} documents={documents} manager={manager} practice={practice}/> }
       {Array.from(new Set(rows.map((r) => r.folder))).map((group) => (
         <div key={group}>
           <h3>
@@ -191,3 +195,4 @@ export default function ContactFiles({
     </>
   );
 }
+
