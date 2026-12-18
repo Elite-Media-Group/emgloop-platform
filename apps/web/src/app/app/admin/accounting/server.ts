@@ -8,7 +8,7 @@ import {
   createDecipheriv,
   createHash,
 } from "node:crypto";
-import type { Snapshot, Baseline, Invoice, View, Draft } from "./model";
+import { invoicePayments, type Snapshot, type Baseline, type Invoice, type View, type Draft } from "./model";
 export type DB = Prisma.TransactionClient;
 export const today = () =>
   new Intl.DateTimeFormat("sv-SE", { timeZone: "America/New_York" }).format(
@@ -200,6 +200,7 @@ type Row = {
   Balance: number;
   CurrencyRef?: { value: string };
   Line?: {
+    LinkedTxn?: { TxnId?: string; TxnType?: string }[];
     Description?: string;
     Amount?: number;
     SalesItemLineDetail?: {
@@ -288,7 +289,11 @@ export async function fetchBook(a: Account): Promise<Snapshot> {
     !products.length
   )
     throw Error("Incomplete response");
+  // Missing payment history must never be represented as zero payments.
+  const payments = await query("Payment", " WHERE TxnDate >= '2026-01-01' AND TxnDate <= '" + date + "'")
+    .then(rows => invoicePayments(rows, invoices)).catch(() => undefined);
   return {
+    ...(payments === undefined ? {} : { payments }),
     source: "QuickBooks API",
     date,
     invoices,
