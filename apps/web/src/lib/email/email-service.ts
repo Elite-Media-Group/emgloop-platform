@@ -190,3 +190,15 @@ export async function sendBookingHostConfirmation(params: {
     text: [params.title, params.when, 'Join Google Meet: ' + params.meetUrl].join('\n'),
   }, 'booking confirmation', undefined, 'booking-host/' + params.bookingId);
 }
+
+export async function sendWebsiteLeadAlert(params: {
+  to: string;
+  customerId: string;
+}): Promise<void> {
+  if (!readConfig()) throw new Error('Website lead alert delivery is not configured.');
+  const url = 'https://app.emgloop.com/crm/customers/' + encodeURIComponent(params.customerId);
+  await send({ email: params.to }, {
+    subject: 'New Consumer Support Help pest control lead',
+    text: 'A pest control request was saved in Loop CRM. Sign in to view the record.\n\n' + url,
+  }, 'website-lead-alert', undefined, 'csh-website-lead/' + params.customerId);
+}
