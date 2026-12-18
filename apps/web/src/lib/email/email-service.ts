@@ -202,3 +202,16 @@ export async function sendWebsiteLeadAlert(params: {
     text: 'A pest control request was saved in Loop CRM. Sign in to view the record.\n\n' + url,
   }, 'website-lead-alert', undefined, 'csh-website-lead/' + params.customerId);
 }
+
+export async function sendOwnedMediaLeadAlert(params: {
+  to: string;
+  customerId: string;
+  subject: string;
+}): Promise<void> {
+  if (!readConfig()) throw new Error('Website lead alert delivery is not configured.');
+  const url = 'https://app.emgloop.com/crm/customers/' + encodeURIComponent(params.customerId);
+  await send({ email: params.to }, {
+    subject: params.subject,
+    text: 'A website request was saved in Loop CRM. Sign in to view the record.\n\n' + url,
+  }, 'owned-media-lead-alert', undefined, 'owned-media-lead/' + params.customerId);
+}
