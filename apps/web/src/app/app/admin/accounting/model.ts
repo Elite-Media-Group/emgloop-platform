@@ -33,9 +33,42 @@ export type ReportRow = {
   kind: string;
   amount: number;
 };
+export type InvoicePayment = { id: string; customer: string; invoice: string; date: string; amount: number };
+type PaymentRow = { Id?: string; CustomerRef?: { value?: string }; TxnDate?: string; TotalAmt?: number; CurrencyRef?: { value?: string }; Line?: { Amount?: number; LinkedTxn?: { TxnId?: string; TxnType?: string }[] }[] };
+// Store only unambiguous positive invoice allocations, never banking details.
+export function invoicePayments(rows: PaymentRow[], invoices: Invoice[]): InvoicePayment[] {
+  const valid = new Map(invoices.map(i => [i.id, i.customer]));
+  const results: InvoicePayment[] = [];
+  const seen = new Set<string>();
+  for (const row of rows) {
+    const id = row.Id, customer = row.CustomerRef?.value, date = row.TxnDate;
+    if (!id || seen.has(id) || !customer || !date || !validDay(date) ||
+        typeof row.TotalAmt !== "number" || !Number.isFinite(row.TotalAmt) || row.TotalAmt <= 0 ||
+        (row.CurrencyRef && row.CurrencyRef.value !== "USD")) continue;
+    seen.add(id);
+    const applied = new Map<string, number>();
+    let ambiguous = false;
+    for (const line of row.Line || []) {
+      const links = line.LinkedTxn || [], amount = line.Amount;
+      if (!links.length) continue;
+      if (links.length !== 1 || links[0]?.TxnType !== "Invoice" ||
+          !links[0].TxnId || typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0) {
+        ambiguous = true; break;
+      }
+      const invoice = links[0].TxnId;
+      applied.set(invoice, sum([applied.get(invoice) || 0, amount]));
+    }
+    if (ambiguous || sum([...applied.values()]) > Math.round(row.TotalAmt * 100) / 100) continue;
+    for (const [invoice, amount] of applied)
+      if (valid.get(invoice) === customer)
+        results.push({ id, customer, invoice, date, amount });
+  }
+  return results.sort((a,b) => b.date.localeCompare(a.date));
+}
 export type Snapshot = {
   date: string;
   invoices: Invoice[];
+  payments?: InvoicePayment[];
   source: string;
   customers: Record<string, string>;
   items: Record<string, string>;
