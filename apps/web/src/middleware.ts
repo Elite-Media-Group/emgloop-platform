@@ -45,7 +45,7 @@ export function middleware(req: NextRequest) {
   if (hostname === 'contact.emgloop.com' && /^\/contact-center\/source-reports\/?$/.test(pathname)) return withPathname(req);
   if (hostname === 'contact.emgloop.com') {
     if (pathname === '/contact-center' || pathname === '/contact-center/' ||
-        /^\/contact-center\/(agent|client|files|return-requests|return-upload(?:\/api)?)\/?$/.test(pathname) ||
+        /^\/contact-center\/(agent|client|files|return-requests|return-upload(?:\/api)?|mms-import)\/?$/.test(pathname) ||
         pathname.startsWith('/_next/') || pathname.startsWith('/brand/') ||
         pathname.startsWith('/fonts/') || pathname === '/favicon.ico') return withPathname(req);
     const home = new URL('https://contact.emgloop.com/contact-center');
