@@ -58,6 +58,26 @@ export function Messages({
     void load().catch(() => N("Unable to load this conversation."));
   }, [contact.id, contact.phone, contact.email]);
   const [refreshNote, report] = useState("");
+  const [photoChecklist, selectPhotoChecklist] = useState("");
+  useEffect(() => { selectPhotoChecklist(""); }, [contact.id]);
+  const outstanding = (contact.documents || []).filter(doc => !doc.received);
+  async function importPhoto(message: string) {
+    if (practice || lock.current || !photoChecklist || contact.dnc ||
+        !confirm("Import this one harmless fictional JPEG/PNG to the selected checklist item? Do not import identity, health or financial documents via MMS. A manager must scan and approve the encrypted quarantined file.")) return;
+    lock.current=true; B(true); N("");
+    try {
+      const res=await fetch("/contact-center/mms-import",{
+        method:"POST", headers:{"Content-Type":"application/json","x-loop-document":"1"},
+        body:JSON.stringify({item:contact.id,message,checklist:photoChecklist,synthetic:true}),
+        cache:"no-store"
+      });
+      const result=await res.json();
+      N(typeof result.message==="string"?result.message:"Check Documents before retrying.");
+      if(res.ok&&result.ok)selectPhotoChecklist("");
+    } catch {
+      N("Photo import not confirmed. Check Documents before retrying.");
+    } finally { B(false); lock.current=false; }
+  }
   const tracks = (c: Channel) => !practice && history?.[c] === "" &&
     history.rows.some(r => r.channel === c && r.direction === "out" &&
       !["Draft", "Submitting", "Unconfirmed"].includes(r.state));
@@ -372,7 +392,23 @@ export function Messages({
               {new Date(r.at).toLocaleString()}
             </small>
             {r.subject && <b>{r.subject}</b>}
-            <p>{r.body}</p>
+            <p>{r.body==="[Media not imported]"?"Photo attachment received. Secure import required.":r.body}</p>
+            {!practice&&r.channel==="sms"&&r.direction==="in"&&r.state==="Received"&&
+              (r.subject.startsWith("MMS · ")||r.body==="[Media not imported]"||r.body==="[MMS attachment pending secure import]")&&(
+                <div className="note">
+                  <small>For harmless, consenting pilot photos only. Ask for identity or sensitive documents through the secure upload link instead. One JPEG/PNG up to 2 MB.</small>
+                  <label>Attach to outstanding document
+                    <select value={photoChecklist} onChange={e=>selectPhotoChecklist(e.target.value)}>
+                      <option value="">Select document</option>
+                      {outstanding.map(doc=><option key={doc.id} value={doc.id}>{doc.name}</option>)}
+                    </select>
+                  </label>
+                  {!outstanding.length&&<small>Add a requested checklist item in Documents first.</small>}
+                  <button type="button" disabled={busy||!photoChecklist||!!contact.dnc}
+                    onClick={()=>importPhoto(r.id)}>Import test photo to quarantine</button>
+                  <small>Imported photos appear in Documents. They remain unavailable for viewing until manager review.</small>
+                </div>
+              )}
             {r.state === "Draft" && (
               <button
                 type="button"
@@ -400,3 +436,4 @@ export function Messages({
     </div>
   );
 }
+
