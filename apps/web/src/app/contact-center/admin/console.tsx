@@ -5,7 +5,7 @@ import type { Account } from "../server";
 import { manage, linkCompany } from "../actions";
 import { previewTelecom, scheduledTelecom } from "../telecom-actions";
 import type { TelecomSummary } from "../telecom-cost";
-import { type Input, plans, templates, blankUsage, estimate } from "../domain";
+import { type Input, plans, templates, blankUsage, estimate, packagePricing, aiPackages, aiOverageRate } from "../domain";
 import {
   Shell,
   Heading,
@@ -350,13 +350,13 @@ export default function Console({
                   <a href="https://app.emgloop.com/app/admin/accounting" target="_blank" rel="noreferrer">QuickBooks invoice review →</a>
                   {usage.verified ? (
                     <>
-                      <p>Client estimate · {money(forecast.bill)}</p>
+                      <p>Client estimate (excludes separately billed items) · {money(forecast.bill)}</p>
                       <p>Costs entered · {money(forecast.spend)}</p>
                       <p className={forecast.margin < 0.5 ? "warn" : ""}>
                         Estimated margin · {(100 * forecast.margin).toFixed(1)}%
                       </p>
                       {forecast.over > 0 && (
-                        <p>Overage before limits · {money(forecast.over)}</p>
+                        <p>Storage overage before limits · {money(forecast.over)}</p>
                       )}
                     </>
                   ) : (
@@ -481,41 +481,41 @@ export default function Console({
               <section>
                 <h2>Company forecasts</h2>
                 <p>
-                  Planning assumptions · solo or 2–5 seat packages · solo
-                  includes one fifth of listed allowances · voice costs plus
-                  30%. Overages are capped at each client’s planning budget. No
-                  invoices or automatic charges.
+                  Founding monthly list pricing. Verified telecom and routing costs plus 30%;
+                  DID rental at cost. One non-calling manager is offered at no extra cost,
+                  subject to EMG review of eligibility and access. Forecasts use configured seats
+                  before any manager credit. AI and recording are separate. No invoices or automatic charges.
                 </p>
                 <div className="scroll">
                   <table>
                     <thead>
                       <tr>
                         <th>Package</th>
-                        <th>Solo</th>
-                        <th>2–5 seats</th>
-                        <th>Extra seat</th>
-                        <th>Recording</th>
-                        <th>Transcription</th>
-                        <th>Live assist</th>
-                        <th>Storage</th>
+                        <th>Monthly</th>
+                        <th>Included agent seats</th>
+                        <th>Additional seat / month</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {plans.map((p, i) => (
+                      {plans.map((p) => (
                         <tr key={p}>
                           <td>{p}</td>
-                          <td>{money([199, 399, 599][i]!)}</td>
-                          <td>{money([699, 1199, 1699][i]!)}</td>
-                          <td>{money([149, 249, 399][i]!)}</td>
-                          <td>{[10000, 20000, 30000][i]}</td>
-                          <td>{[0, 15000, 20000][i]}</td>
-                          <td>{[0, 7500, 15000][i]}</td>
-                          <td>{[25, 100, 250][i]} GB</td>
+                          <td>{money(packagePricing[p].monthly)}</td>
+                          <td>{packagePricing[p].includedSeats}</td>
+                          <td>{money(packagePricing[p].extraSeat)}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
+                <h3>Optional AI packages · pricing catalog</h3>
+                <p>AI overage: ${aiOverageRate.toFixed(3)} per minute. Enrollment and automated metering are not enabled. Autonomous voice agents are separately quoted.</p>
+                <div className="scroll"><table>
+                  <thead><tr><th>AI package</th><th>Monthly</th><th>Included minutes</th></tr></thead>
+                  <tbody>{aiPackages.map((p) => (
+                    <tr key={p.name}><td>{p.name}</td><td>{money(p.monthly)}</td><td>{p.minutes.toLocaleString("en-US")}</td></tr>
+                  ))}</tbody>
+                </table></div>
                 <h3>Monthly reconciliation</h3>
                 {active.length ? (
                   active.map((x) => {
