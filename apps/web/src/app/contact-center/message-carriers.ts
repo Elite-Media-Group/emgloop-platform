@@ -6,6 +6,7 @@ import {
   type Channel,
 } from "./message-policy";
 import { inventory } from "./source-lookup";
+import { mediaSubject } from "./mms-photo";
 const env = process.env;
 const api = "https://api.resend.com/emails";
 function twilio() {
@@ -139,9 +140,9 @@ export async function replies(
         continue;
       result.push({
         key: x.sid,
-        body: String(x.body || "[Media not imported]").slice(0, 6000),
+        body: String(x.body || (mediaSubject(x.num_media) ? "[MMS attachment pending secure import]" : "[Empty text message]")).slice(0, 6000),
         at: new Date(x.date_created).toISOString(),
-        subject: "",
+        subject: mediaSubject(x.num_media),
       });
     }
   } else if (inbox && address("email", inbox) === inbox) {
@@ -179,3 +180,4 @@ export async function replies(
   }
   return result;
 }
+

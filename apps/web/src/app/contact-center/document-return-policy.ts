@@ -31,7 +31,7 @@ export function unsealDocument(bytes:Uint8Array,key:Buffer,firm:string,item:stri
   decipher.setAAD(aad(firm,item,id));decipher.setAuthTag(raw.subarray(12,28));
   return Buffer.concat([decipher.update(raw.subarray(28)),decipher.final()]);
 }
-export async function boundedBytes(req:Request){
+export async function boundedBytes(req:Pick<Request,"headers"|"body">){
   const claimed=req.headers.get("content-length");
   if(claimed!==null&&(!/^\d+$/.test(claimed)||Number(claimed)>maxUpload))throw Error("File too large");
   if(!req.body)throw Error("No file");
@@ -48,3 +48,4 @@ export async function boundedBytes(req:Request){
   }finally{reader.releaseLock();}
   return Buffer.concat(chunks);
 }
+

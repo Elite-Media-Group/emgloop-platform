@@ -210,6 +210,12 @@ export async function syncMessages(item: string, channel: Channel) {
     });
     for (const r of incoming) {
       const state = stopWord(r.body) ? "Opted out" : "Received";
+      // Backfill metadata only on a previously imported, exact inbound pilot
+      // message. Captions and consent records remain untouched.
+      if(channel==="sms"&&r.subject.startsWith("MMS · "))
+        await prisma.$executeRaw`UPDATE loop_center.messages SET subject=${r.subject},updated=now()
+          WHERE firm=${u.firm} AND item=${item} AND channel='sms' AND direction='in'
+          AND destination=${to} AND provider_id=${r.key} AND subject=''`;
       received +=
         await prisma.$executeRaw`INSERT INTO loop_center.messages(id,firm,item,actor,channel,direction,destination,subject,body,state,provider_id,created) VALUES(${randomUUID()}::uuid,${u.firm},${item},${u.id},${channel},'in',${to},${r.subject},${r.body},${state},${r.key},${r.at}::timestamptz) ON CONFLICT DO NOTHING`;
     }
@@ -226,3 +232,4 @@ export async function syncMessages(item: string, channel: Channel) {
     return failure(e);
   }
 }
+
