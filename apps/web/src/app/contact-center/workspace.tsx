@@ -1846,19 +1846,19 @@ export default function Workspace({
                 </h2>
                 {f.trial && <p>Enterprise trial ends {when(f.trial)}</p>}
                 <p>
-                  Planning estimate only. No invoice has been issued. Allowances
-                  reflect the subscribed plan.
+                  Planning estimate only. No invoice has been issued. AI, recording and DID rental
+                  are separate and excluded from this forecast. Storage overage remains subject to the planning budget.
                 </p>
                 <Stats
                   items={[
-                    ["Subscription", money(est.base), f.seats + " seats"],
+                    ["Subscription", money(est.base), f.seats + " configured seats"],
                     [
                       "Telephone",
                       usage.verified ? money(usage.voice) : "Pending",
                       "Including markup",
                     ],
                     [
-                      "Extra usage",
+                      "Storage overage",
                       usage.verified ? money(est.over) : "Pending",
                       "Before limits",
                     ],
@@ -1874,8 +1874,7 @@ export default function Workspace({
                     <div key={k}>
                       <p>
                         {k === "gb" ? "Storage GB" : k + " minutes"} ·{" "}
-                        {usage.verified ? usage[k] : "Pending"} /{" "}
-                        {est.allowed[k]}
+                        {usage.verified ? usage[k] : "Pending"}{k === "gb" ? " / " + est.allowed[k] : " · separately priced"}
                       </p>
                       {usage.verified && est.allowed[k] > 0 && (
                         <progress max={est.allowed[k]} value={usage[k]} />
@@ -1884,7 +1883,7 @@ export default function Workspace({
                   ),
                 )}
                 <p>
-                  Overage budget ·{" "}
+                  Storage overage budget ·{" "}
                   {f.settings.overages ? money(f.settings.limit ?? 0) : "Off"}
                 </p>
               </section>

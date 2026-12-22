@@ -65,6 +65,30 @@ export const outcomes = [
 ];
 export const plans = ["Core", "Professional", "Enterprise"] as const;
 export type Plan = (typeof plans)[number];
+// Founding subscription list prices, independent of approved customer contracts.
+export const packagePricing: Record<Plan, { monthly: number; includedSeats: number; extraSeat: number }> = {
+  Core: { monthly: 199, includedSeats: 5, extraSeat: 49 },
+  Professional: { monthly: 399, includedSeats: 10, extraSeat: 45 },
+  Enterprise: { monthly: 599, includedSeats: 15, extraSeat: 39 },
+};
+export function planPrice(plan: Plan, seats: number) {
+  const p = packagePricing[plan];
+  return p.monthly + Math.max(0, seats - p.includedSeats) * p.extraSeat;
+}
+// Optional AI pricing catalog; live AI usage, enrollment and billing are not enabled here.
+export const aiPackages = [
+  { name: "Starter", monthly: 49, minutes: 1000 },
+  { name: "Plus", monthly: 99, minutes: 2500 },
+  { name: "Pro", monthly: 199, minutes: 5000 },
+  { name: "Business", monthly: 399, minutes: 10000 },
+  { name: "Enterprise", monthly: 749, minutes: 20000 },
+] as const;
+export const aiOverageRate = 0.055;
+export function aiPackageQuote(name: (typeof aiPackages)[number]["name"], minutes: number) {
+  const p = aiPackages.find((x) => x.name === name);
+  if (!p || !Number.isSafeInteger(minutes) || minutes < 0) throw new Error("Choose an AI package and valid whole usage minutes.");
+  return (p.monthly * 100 + Math.round(Math.max(0, minutes - p.minutes) * 5.5)) / 100;
+}
 export type Member = {
   id: string;
   name: string;
@@ -223,23 +247,17 @@ export function level(f: Firm, now: string) {
 }
 export function estimate(f: Firm, u: Usage) {
   const index = plans.indexOf(f.plan),
-    extra = Math.max(0, f.seats - 5),
     units = f.seats === 1 ? 0.2 : Math.max(5, f.seats) / 5;
-  const base =
-    f.seats === 1
-      ? [199, 399, 599][index]!
-      : [699, 1199, 1699][index]! + [149, 249, 399][index]! * extra;
+  const base = planPrice(f.plan, f.seats);
   const allowed = {
-    recording: [10000, 20000, 30000][index]! * units,
-    transcription: [0, 15000, 20000][index]! * units,
-    assist: [0, 7500, 15000][index]! * units,
+    recording: 0,
+    transcription: 0,
+    assist: 0,
     gb: [25, 100, 250][index]! * units,
   };
-  const over =
-    Math.max(0, u.recording - allowed.recording) * 0.006 +
-    Math.max(0, u.transcription - allowed.transcription) * 0.025 +
-    Math.max(0, u.assist - allowed.assist) * 0.035 +
-    Math.max(0, u.gb - allowed.gb) * 1.5;
+  // Recording and optional AI are separately priced and not part of this
+  // forecast until actual costs and authorized AI enrollment are available.
+  const over = Math.max(0, u.gb - allowed.gb) * 1.5;
   const telecom = (u.grid + u.voice) * 1.3;
   const bill =
     base +
