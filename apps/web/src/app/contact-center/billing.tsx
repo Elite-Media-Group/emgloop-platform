@@ -1,6 +1,6 @@
 "use client";
 import { useState, useEffect } from "react";
-import { plans, estimate, blankUsage, type Firm, type Input } from "./domain";
+import { plans, estimate, blankUsage, packagePricing, aiPackages, aiOverageRate, type Firm, type Input } from "./domain";
 import { readBilling, billingAction } from "./billing-actions";
 import type { Bill } from "./pay";
 import { money, Field, form } from "./ui";
@@ -64,7 +64,8 @@ export default function Billing({ firm, practice }: { firm: Firm; practice?: boo
         <section>
           <div className="spread"><h2>Monthly plan</h2><button onClick={() => toggle("plan")}>Change plan</button></div>
           <h3>{firm.plan} · {money(estimate(firm, blankUsage).base)}/mo list estimate</h3>
-          <p>{firm.seats} seats. Actual subscription and terms are confirmed by EMG.</p>
+          <p>{packagePricing[firm.plan].includedSeats} agent seats included · {money(packagePricing[firm.plan].extraSeat)} per additional agent / month.</p>
+          <p>{firm.seats} configured access seats. One non-calling manager is offered free, subject to EMG review and provisioning. The list estimate is before any manager credit; actual subscription and terms are confirmed by EMG.</p>
           {b.requested && <p>Requested {b.requested} · Awaiting EMG review</p>}
           {show === "plan" && <form onSubmit={submit("plan")}>
             <Field name="plan" label="Request a package" options={plans.filter((x) => x !== firm.plan)} />
@@ -73,11 +74,16 @@ export default function Billing({ firm, practice }: { firm: Firm; practice?: boo
         </section>
         <section>
           <h2>Payment through QuickBooks</h2>
-          <p>EMG issues invoices for the agreed monthly subscription, verified usage and number rental. Pay using the payment options provided on the QuickBooks invoice.</p>
+          <p>EMG issues QuickBooks invoices for the agreed monthly subscription, verified telecom and routing costs plus 30%, DID rental at actual cost, and other separately agreed services. ACH payment is through QuickBooks when enabled on the invoice.</p>
           <p>{b.profile.email ? "Invoice contact: " + b.profile.email : "Save your billing profile to provide an invoice contact."}</p>
           <p>No automatic debits, prepaid wallet or card entry in Contact Center. A usage estimate is not a payment or an issued invoice.</p>
         </section>
       </div>
+      <section>
+        <h2>Optional AI packages · pricing catalog</h2>
+        <p>Separate from the subscription. Additional minutes are ${aiOverageRate.toFixed(3)} each. Enrollment and automated metering are not enabled; contact EMG for an approved agreement. Autonomous voice agents are separately quoted.</p>
+        {aiPackages.map((p) => <div className="line" key={p.name}><b className="grow">{p.name} · {p.minutes.toLocaleString("en-US")} minutes</b><span>{money(p.monthly)}/mo</span></div>)}
+      </section>
       <section>
         <h2>Issued invoices</h2>
         <p>QuickBooks balances reflect the latest staff accounting refresh. Use the invoice from EMG to pay through QuickBooks.</p>
