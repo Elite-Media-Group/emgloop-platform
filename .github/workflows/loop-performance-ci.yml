@@ -9,6 +9,10 @@ on:
       - 'apps/web/test/creator-brand-updates.test.tsx'
       - 'apps/connections-worker/src/creator-mail-host.ts'
       - 'apps/connections-worker/test/creator-mail-host.test.ts'
+      - 'apps/web/src/trends/**'
+      - 'apps/web/src/app/api/trends/research/**'
+      - 'apps/web/src/app/app/trends/dashboard.tsx'
+      - 'apps/web/test/trend-research-scheduling.test.tsx'
       - 'netlify/functions/**'
       - 'packages/database/**'
       - 'netlify.toml'
@@ -29,7 +33,7 @@ jobs:
           node-version-file: '.nvmrc'
       - run: npm ci --include=dev --no-audit --no-fund
       - name: Refresh and worker contracts
-        run: node --import tsx --test apps/web/test/stored-refresh-policy.test.tsx apps/web/test/creator-brand-updates.test.tsx apps/connections-worker/test/creator-mail-host.test.ts
+        run: node --import tsx --test apps/web/test/stored-refresh-policy.test.tsx apps/web/test/creator-brand-updates.test.tsx apps/connections-worker/test/creator-mail-host.test.ts apps/web/test/trend-research-scheduling.test.tsx
       - name: Bundle and import scheduled entrypoints (no job execution)
         run: |
           mkdir -p .phase1-bundles
