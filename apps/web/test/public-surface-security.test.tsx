@@ -211,7 +211,7 @@ describe('Every API route authenticates, except static public endpoints', () => 
   // any production runtime before reading the token.
   // handleMetaDeletion verifies Meta HMAC before its only data-layer operation; meta-security tests pin forged/stale rejection.
   const AUTH = /handleMetaDeletion\(|verifyMetaDeletionReceipt\(|getSession\(|getSessionBinding\(|\bcan\(|requireCrmContext\(|requirePermission\(|authenticateService\(|verifyWebhook|verifyWorkerRequest|timingSafeEqual|LOOP_EVENT_SECRET|authenticateBrainWorkerRequest\(|apiCaller\(|verifyLocalMediaToken\(/;
-  const PUBLIC_ROUTES = new Set(['health/route.ts', 'sdk/config/route.ts', 'sdk/emg-loop/route.ts']);
+  const PUBLIC_ROUTES = new Set(['health/route.ts', 'sdk/config/route.ts', 'sdk/emg-loop/route.ts', 'connector/metadata/authorization/route.ts', 'connector/metadata/resource/route.ts']);
   const DB_ACCESS = /repositories\.|prisma\.|crmRepos|\.findMany\(|\.findFirst\(|\.create\(/;
 
   const routes = walk(join(SRC, 'app', 'api')).filter((p) => p.endsWith('route.ts'));
@@ -233,6 +233,21 @@ describe('Every API route authenticates, except static public endpoints', () => 
         assert.match(callback, /await businessPrincipal\(\)/);
         assert.match(callback, /if \(p\) outcome = await businessService/);
         effective += readFileSync(join(SRC, 'tiktok-business/runtime.ts'), 'utf8');
+      }
+      // The connector uses an independent OAuth grant, not the browser session.
+      // Pin the exact authentication order rather than exempting the connector prefix.
+      if (rel === 'connector/mcp/route.ts') {
+        const body = code(src);
+        assert.match(body, /if\(!bearer\|\|!TOKEN_SHAPE\.test\(bearer\)\) return unauthorized\(\);[\s\S]*?await connectorAuth\.authenticate\(bearer,config,config\.allowedUsers\);[\s\S]*?if\(!principal\) return unauthorized\(\);[\s\S]*?createLoopMcp\(config,bearer\)/);
+        continue;
+      }
+      if (rel === 'connector/token/route.ts') {
+        const body = code(src);
+        assert.match(body, /uniqueParam\(p, 'client_id'\) !== config\.clientId[\s\S]*?return error\('invalid_client', 401\)/);
+        assert.match(body, /!PKCE_VERIFIER\.test\(verifier\)[\s\S]*?return error\('invalid_grant'\);[\s\S]*?await connectorAuth\.exchange\(/);
+        assert.match(body, /!TOKEN_SHAPE\.test\(token\)[\s\S]*?return error\('invalid_grant'\);[\s\S]*?await connectorAuth\.refresh\(/);
+        assert.doesNotMatch(body, DB_ACCESS, 'token route must delegate to the scoped credential repository');
+        continue;
       }
       assert.match(effective, AUTH, `${rel} has no authentication`);
     }
