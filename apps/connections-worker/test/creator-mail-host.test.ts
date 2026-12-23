@@ -35,3 +35,16 @@ test('single-flight refresh joins the active pass and stop drains it without sta
   await Promise.resolve(); assert.equal(stopped, false); finish(); await stop;
   await host.pass(); assert.equal(calls, 1);
 });
+test('zero markers stop the batch; genuine capture progress is bounded', async () => {
+  for (const [outcomes, expected] of [[{ PUBLISHED: 0 }, 1], [{ CAPTURE_CHECKED: 1 }, 8], [{ CAPTURE_WAITING: 1, NOT_PUBLISHED: 1 }, 1]] as const) {
+    let calls = 0;
+    const host = creatorMailHost(config, { now: () => now, log: () => undefined, fetch: (async () => { calls++; return Response.json({ outcomes }); }) as typeof fetch });
+    await host.pass(); assert.equal(calls, expected);
+  }
+});
+test('HTTP failure applies bounded exponential backoff before attempting again', async () => {
+  let time = now.getTime(), calls = 0;
+  const host = creatorMailHost(config, { now: () => new Date(time), log: () => undefined, fetch: (async () => { calls++; return calls === 1 ? new Response(null, { status: 503 }) : Response.json({ outcomes: {} }); }) as typeof fetch });
+  await host.pass(); time += 60_000; await host.pass(); assert.equal(calls, 1);
+  time += 60_000; await host.pass(); assert.equal(calls, 2);
+});
