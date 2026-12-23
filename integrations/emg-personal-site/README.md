@@ -10,3 +10,10 @@ This is a source template for two separately owned private Sites, NOT a shared p
 5. Verify real tool invocation separately on desktop and iPhone on both accounts. Mobile surfaces may not support this app; do not claim verification without actual calls.
 
 Only four bounded reads are exposed: connection status, team record count, integration record count, and aggregate marketplace financial totals. No individual caller or customer data, payment-card data, records with free text, arbitrary proxying, or write operations. Broader operational access needs its own privacy review and typed projections. A lost refresh response or stuck lock fails closed; reconnect and revoke old grants in Loop.
+
+### Isolated callback integration check
+Run from the repository root with an existing disposable local PostgreSQL database named `connector_test` (schema generated), never production:
+```bash
+DATABASE_URL=<local-test-connection> NODE_PATH="$PWD/node_modules/next/dist/compiled" node --conditions=react-server --import tsx integrations/emg-personal-site/bridge-postgres.integration.mjs
+```
+The harness invokes both real Worker callback handlers and real Loop token/API routes against isolated PostgreSQL, without contacting production. It verifies both owners, wrong state/site identity rejection, all four aggregate reads, actual token rotation and independent revocation. It seeds synthetic grant codes rather than exercising the human browser consent screen. Hosted browser consent, mobile invocation and live refresh still require commissioning.
