@@ -17,3 +17,6 @@ Run from the repository root with an existing disposable local PostgreSQL databa
 DATABASE_URL=<local-test-connection> NODE_PATH="$PWD/node_modules/next/dist/compiled" node --conditions=react-server --import tsx integrations/emg-personal-site/bridge-postgres.integration.mjs
 ```
 The harness invokes both real Worker callback handlers and real Loop token/API routes against isolated PostgreSQL, without contacting production. It verifies both owners, wrong state/site identity rejection, all four aggregate reads, actual token rotation and independent revocation. It seeds synthetic grant codes rather than exercising the human browser consent screen. Hosted browser consent, mobile invocation and live refresh still require commissioning.
+
+## Hosted browser compatibility
+Sites dispatch can forward an internal URL to the Worker. The configured HTTPS Site origin is the only source of callback/redirect URLs, never the forwarded host. Authorization start requires a short-lived encrypted form proof bound to the authenticated Site user, rejects cross-origin submissions, and allows absent/null browser Origin only with that proof. Deploy the updated Worker privately in both owner accounts; no callback, client ID, vault key, or sharing change is required.
