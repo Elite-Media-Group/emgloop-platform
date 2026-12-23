@@ -95,3 +95,33 @@ test('callback state is still required even through forwarded origin',async()=>{
  const r=await f.request('/loop/callback?iss='+encodeURIComponent(issuer)+'&state=wrong&code=fake');assert.equal(r.status,400);
  assert.ok(f.rows.get('owner')?.pending);
 });
+
+test('authenticated discovery lists all 18 tools regardless of runtime credentials',async()=>{
+ const request=(uid)=>worker.fetch(new Request(internal+'/mcp',{method:'POST',headers:{...(uid?{'oai-authenticated-user-id':uid}:{})},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/list'})}),{});
+ const r=await request('owner');assert.equal(r.status,200);const j=await r.json();assert.equal(j.result.tools.length,18);
+ assert.equal(new Set(j.result.tools.map(t=>t.name)).size,18);
+ assert.ok(j.result.tools.find(t=>t.name==='loop_apply_change').annotations.destructiveHint);
+ assert.equal((await request(null)).status,401);
+});
+test('discovery does not bypass runtime authentication or authorization',async()=>{
+ const r=await worker.fetch(new Request(internal+'/mcp',{method:'POST',headers:{'oai-authenticated-user-id':'owner'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'loop_team_roster',arguments:{}}})}),{});
+ assert.equal((await r.json()).result.isError,true);
+});
+test('live diagnostic maps 18 tools, only emits statuses, and checks negative write paths',async()=>{
+ const {verifyOperations}=await import('./worker.mjs');
+ const keyBytes=Buffer.alloc(32,7), uid='owner', resource=issuer+'/api/connector/personal/operations';
+ const iv=Buffer.alloc(12,8),key=await crypto.subtle.importKey('raw',keyBytes,'AES-GCM',false,['encrypt']);
+ const bearer='x'.repeat(43);
+ const ciphertext=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:Buffer.from(uid+':tokens')},key,Buffer.from(JSON.stringify({access:bearer,refresh:'y'.repeat(43),expires:Date.now()+900000,resource})));
+ const tokens=iv.toString('base64url')+'.'+Buffer.from(ciphertext).toString('base64url');
+ const env={LOOP_VAULT_KEY:keyBytes.toString('base64url'),DB:{prepare(){return{bind(){return{first:async()=>({tokens,lock_id:null})}}}}}};
+ const old=globalThis.fetch,calls=[];
+ globalThis.fetch=async(url,opts)=>{
+  assert.equal(url,resource);assert.equal(opts.headers.Authorization,'Bearer '+bearer);
+  const body=JSON.parse(opts.body);calls.push(body.operation);
+  if(['prepare_change','apply_change'].includes(body.operation)){assert.match(body.change.workflowId,/^diagnostic-nonexistent-/);return new Response(null,{status:403});}
+  return Response.json({items:[{id:'sample-work',private:'do-not-output'}]});
+ };
+ try{const r=await verifyOperations(env,{client:'client',expanded:true},uid);assert.equal(r.advertised,18);assert.equal(r.passed,18);assert.equal(new Set(calls).size,18);assert.doesNotMatch(JSON.stringify(r),/do-not-output|sample-work/);}
+ finally{globalThis.fetch=old;}
+});
