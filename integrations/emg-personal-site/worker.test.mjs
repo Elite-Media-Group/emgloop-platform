@@ -1,0 +1,59 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import worker,{inventory,operation} from './worker.mjs';
+test('four explicit read-only tools; no arbitrary methods',()=>{
+ assert.equal(inventory.length,4);assert.ok(inventory.every(t=>t.annotations.readOnlyHint));
+ for(const [name,args] of [['loop_search_customers',{}],['loop_team_count',{organizationId:'other'}],['loop_marketplace_totals',{start:'2026-01-01T00:00:00Z',end:'2026-12-01T00:00:00Z'}]])assert.throws(()=>operation(name,args));
+ assert.deepEqual(operation('loop_team_count',{}),{operation:'team_counts'});
+});
+test('anonymous requests denied before any configuration or IO',async()=>{
+ const response=await worker.fetch(new Request('https://test.example/mcp',{method:'POST'}),{});
+ assert.equal(response.status,401);
+});
+
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+import {randomBytes,createHash} from 'node:crypto';
+test('synthetic persistent authorization, identity isolation, rotating refresh and revoked response',async()=>{
+ const db=new DatabaseSync(':memory:');
+ db.exec(readFileSync(new URL('./migrations/0001_vault.sql',import.meta.url),'utf8'));
+ const D1={prepare(sql){return {bind(...args){return {first:async()=>db.prepare(sql).get(...args),run:async()=>({meta:{changes:Number(db.prepare(sql).run(...args).changes)}})}}}}};
+ const origin='https://owner-a.example.test',env={DB:D1,LOOP_SITE_ORIGIN:origin,LOOP_CLIENT_ID:'a-client-id-123456789012345',LOOP_VAULT_KEY:randomBytes(32).toString('base64url')};
+ const identity=(id='owner-a')=>({'oai-authenticated-user-id':id});
+ const request=(path,method='GET',id='owner-a',body)=>new Request(origin+path,{method,headers:{...identity(id),...(method==='POST'?{origin,'content-type':'application/json'}:{})},body});
+ const start=await worker.fetch(request('/loop/start','POST'),env);assert.equal(start.status,303);
+ const auth=new URL(start.headers.get('location'));assert.equal(auth.searchParams.get('redirect_uri'),origin+'/loop/callback');
+ const fakeCode=randomBytes(32).toString('base64url'),t1=randomBytes(32).toString('base64url'),r1=randomBytes(32).toString('base64url'),t2=randomBytes(32).toString('base64url'),r2=randomBytes(32).toString('base64url');
+ let refreshes=0,revoked=false;
+ const originalFetch=globalThis.fetch,originalNow=Date.now;let now=originalNow();Date.now=()=>now;
+ globalThis.fetch=async(url,options)=>{
+  if(url.endsWith('/token')){
+   const p=options.body;
+   assert.equal(p.get('client_id'),env.LOOP_CLIENT_ID);
+   if(p.get('grant_type')==='authorization_code'){
+    assert.equal(p.get('code'),fakeCode);
+    assert.equal(createHash('sha256').update(p.get('code_verifier')).digest('base64url'),auth.searchParams.get('code_challenge'));
+    return Response.json({access_token:t1,refresh_token:r1,token_type:'Bearer',expires_in:900,scope:'loop:operate'});
+   }
+   assert.equal(p.get('refresh_token'),r1);refreshes++;
+   return Response.json({access_token:t2,refresh_token:r2,token_type:'Bearer',expires_in:900,scope:'loop:operate'});
+  }
+  assert.equal(url,'https://app.emgloop.com/api/connector/personal');
+  assert.equal(options.headers.Authorization,'Bearer '+(refreshes?t2:t1));
+  assert.deepEqual(JSON.parse(options.body),{operation:'connection_status'});
+  return revoked?new Response(null,{status:401}):Response.json({state:'AUTHORIZED'});
+ };
+ try{
+  const callback='/loop/callback?'+new URLSearchParams({state:auth.searchParams.get('state'),iss:'https://app.emgloop.com',code:fakeCode});
+  const other=await worker.fetch(request(callback,'GET','owner-b'),env);assert.equal(other.status,200);assert.match(await other.text(),/expired/);
+  assert.equal((await worker.fetch(request(callback),env)).status,303);
+  const stored=db.prepare('SELECT tokens FROM loop_vault WHERE user_id=?').get('owner-a').tokens;assert.ok(stored&&!stored.includes(t1)&&!stored.includes(r1));
+  const body=JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'loop_connection_status',arguments:{}}});
+  const read=async(id='owner-a')=>(await (await worker.fetch(request('/mcp','POST',id,body),env)).json()).result;
+  assert.match((await read()).content[0].text,/AUTHORIZED/);
+  assert.equal((await read('owner-b')).isError,true);
+  now+=901000;
+  assert.match((await read()).content[0].text,/AUTHORIZED/);assert.equal(refreshes,1);
+  revoked=true;assert.equal((await read()).isError,true);
+ }finally{globalThis.fetch=originalFetch;Date.now=originalNow;db.close();}
+});

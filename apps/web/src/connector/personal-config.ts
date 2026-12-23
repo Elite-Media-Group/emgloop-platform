@@ -1,0 +1,37 @@
+import { CONNECT_SCOPE, REDIRECT_URI, connectConfig, type ConnectConfig } from './config';
+
+export type PersonalClient = ConnectConfig & { redirectUri: string; personal: true };
+export type RegisteredClient = ConnectConfig & { redirectUri: string; personal: boolean };
+
+// Independently enabled, exact owner and callback registration, no wildcard redirect.
+export function personalClients(env: Record<string,string|undefined> = process.env): PersonalClient[] {
+  if (env.LOOP_PERSONAL_BRIDGE_ENABLED !== 'true') return [];
+  try {
+    const origin = new URL(env.LOOP_CONNECT_ORIGIN ?? '');
+    if (origin.protocol !== 'https:' || origin.href !== origin.origin + '/') return [];
+    const owners = new Set((env.LOOP_CONNECT_ALLOWED_USER_IDS ?? '').split(',').map(x=>x.trim()).filter(Boolean));
+    const entries: unknown = JSON.parse(env.LOOP_PERSONAL_BRIDGE_CLIENTS ?? '[]');
+    if (!Array.isArray(entries) || entries.length !== 2) return [];
+    const ids = new Set<string>(), redirects = new Set<string>(), users = new Set<string>();
+    const result: PersonalClient[] = [];
+    for (const entry of entries) {
+      if (!entry || typeof entry !== 'object' || Object.keys(entry).sort().join(',') !== 'clientId,redirectUri,userId') return [];
+      const {clientId,redirectUri,userId} = entry;
+      if (typeof clientId !== 'string' || !/^[A-Za-z0-9_-]{24,128}$/.test(clientId) || clientId === env.LOOP_CONNECT_CLIENT_ID ||
+          typeof userId !== 'string' || !owners.has(userId) || typeof redirectUri !== 'string') return [];
+      const url = new URL(redirectUri);
+      if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash || url.pathname !== '/loop/callback' ||
+          url.origin === origin.origin || url.href !== redirectUri || ids.has(clientId) || redirects.has(redirectUri) || users.has(userId)) return [];
+      ids.add(clientId); redirects.add(redirectUri); users.add(userId);
+      result.push({issuer:origin.origin,resource:origin.origin+'/api/connector/personal',clientId,redirectUri,allowedUsers:[userId],personal:true});
+    }
+    return result;
+  } catch { return []; }
+}
+
+export function registeredClient(clientId: string|null, env: Record<string,string|undefined> = process.env): RegisteredClient|null {
+  const direct = connectConfig(env);
+  if (direct && direct.clientId === clientId) return {...direct,redirectUri:REDIRECT_URI,personal:false};
+  return personalClients(env).find(c=>c.clientId===clientId) ?? null;
+}
+export { CONNECT_SCOPE };
