@@ -13,6 +13,8 @@ on:
       - 'apps/web/src/app/api/trends/research/**'
       - 'apps/web/src/app/app/trends/dashboard.tsx'
       - 'apps/web/test/trend-research-scheduling.test.tsx'
+      - 'netlify/jobs/**'
+      - 'scripts/bundle-netlify-jobs.mjs'
       - 'netlify/functions/**'
       - 'packages/database/**'
       - 'netlify.toml'
@@ -36,6 +38,7 @@ jobs:
         run: node --import tsx --test apps/web/test/stored-refresh-policy.test.tsx apps/web/test/creator-brand-updates.test.tsx apps/connections-worker/test/creator-mail-host.test.ts apps/web/test/trend-research-scheduling.test.tsx
       - name: Bundle and import scheduled entrypoints (no job execution)
         run: |
+          node scripts/bundle-netlify-jobs.mjs
           mkdir -p .phase1-bundles
           for fn in creator-payout-sync tto-creator-sync; do
             ./node_modules/.bin/esbuild "netlify/functions/$fn.mts" --bundle --platform=node --target=node22 --format=esm --external:@prisma/client --outfile=".phase1-bundles/$fn.mjs" --banner:js="import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);"
