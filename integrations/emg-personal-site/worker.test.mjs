@@ -21,7 +21,9 @@ test('synthetic persistent authorization, identity isolation, rotating refresh a
  const origin='https://owner-a.example.test',env={DB:D1,LOOP_SITE_ORIGIN:origin,LOOP_CLIENT_ID:'a-client-id-123456789012345',LOOP_VAULT_KEY:randomBytes(32).toString('base64url')};
  const identity=(id='owner-a')=>({'oai-authenticated-user-id':id});
  const request=(path,method='GET',id='owner-a',body)=>new Request(origin+path,{method,headers:{...identity(id),...(method==='POST'?{origin,'content-type':'application/json'}:{})},body});
- const start=await worker.fetch(request('/loop/start','POST'),env);assert.equal(start.status,303);
+ const portal=await worker.fetch(request('/'),env);assert.equal(portal.status,200);
+ const csrf=(await portal.text()).match(/name="csrf" value="([^"]+)"/)[1];
+ const start=await worker.fetch(new Request(origin+'/loop/start',{method:'POST',headers:{...identity(),origin,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({csrf})}),env);assert.equal(start.status,303);
  const auth=new URL(start.headers.get('location'));assert.equal(auth.searchParams.get('redirect_uri'),origin+'/loop/callback');
  const fakeCode=randomBytes(32).toString('base64url'),t1=randomBytes(32).toString('base64url'),r1=randomBytes(32).toString('base64url'),t2=randomBytes(32).toString('base64url'),r2=randomBytes(32).toString('base64url');
  let refreshes=0,revoked=false;
@@ -56,4 +58,40 @@ test('synthetic persistent authorization, identity isolation, rotating refresh a
   assert.match((await read()).content[0].text,/AUTHORIZED/);assert.equal(refreshes,1);
   revoked=true;assert.equal((await read()).isError,true);
  }finally{globalThis.fetch=originalFetch;Date.now=originalNow;db.close();}
+});
+
+const origin='https://owner.example.test';
+const internal='https://internal-worker.example.test';
+const issuer='https://app.emgloop.com';
+function fixture(){
+ const rows=new Map();
+ const DB={prepare(sql){return{bind(...args){return{async first(){assert.match(sql,/SELECT pending/);return rows.get(args[0])??null},async run(){assert.match(sql,/INSERT INTO loop_vault/);rows.set(args[0],{pending:args[1]});return{meta:{changes:1}}}}}}}};
+ const env={DB,LOOP_SITE_ORIGIN:origin,LOOP_CLIENT_ID:'client_abcdefghijklmno1234567890',LOOP_VAULT_KEY:Buffer.alloc(32,7).toString('base64url')};
+ const request=(path,opts={},uid='owner',host=internal)=>worker.fetch(new Request(host+path,{...opts,headers:{...(uid?{'oai-authenticated-user-id':uid}:{}),...opts.headers}}),env);
+ const form=async (uid='owner')=>{const r=await request('/',{},uid);assert.equal(r.status,200);assert.equal(r.headers.get('referrer-policy'),'strict-origin');const html=await r.text();assert.ok(html.includes('action="'+origin+'/loop/start"'));return html.match(/name="csrf" value="([^"]+)"/)[1]};
+ const start=(csrf,headerOrigin,uid='owner')=>request('/loop/start',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded',...(headerOrigin===undefined?{}:{Origin:headerOrigin})},body:new URLSearchParams(csrf?{csrf}:{})},uid);
+ return{request,form,start,rows};
+}
+test('authenticated forwarded GET serves form, direct GET works, anonymous blocked',async()=>{
+ const f=fixture();await f.form();
+ assert.equal((await f.request('/',{},'owner',origin)).status,200);
+ assert.equal((await f.request('/',{},null)).status,401);
+});
+test('canonical, null and missing browser origins work only with owner-bound CSRF proof',async()=>{
+ for(const o of [origin,'null',undefined]){
+  const f=fixture();const csrf=await f.form();const r=await f.start(csrf,o);assert.equal(r.status,303);
+  const loc=new URL(r.headers.get('location'));assert.equal(loc.origin,issuer);assert.equal(loc.searchParams.get('redirect_uri'),origin+'/loop/callback');assert.equal(loc.searchParams.get('code_challenge_method'),'S256');assert.ok(f.rows.get('owner')?.pending);
+ }
+});
+test('cross-origin, missing, forged and wrong-owner proofs fail without pending write',async()=>{
+ const f=fixture(),csrf=await f.form();
+ for(const [p,o,u] of [[csrf,'https://evil.example.test','owner'],[null,origin,'owner'],['fake.fake','null','owner'],[csrf,origin,'wrong-owner'],[null,undefined,'owner']]){
+  assert.equal((await f.start(p,o,u)).status,403);
+ }
+ assert.equal(f.rows.size,0);
+});
+test('callback state is still required even through forwarded origin',async()=>{
+ const f=fixture();await f.start(await f.form(),origin);
+ const r=await f.request('/loop/callback?iss='+encodeURIComponent(issuer)+'&state=wrong&code=fake');assert.equal(r.status,400);
+ assert.ok(f.rows.get('owner')?.pending);
 });
