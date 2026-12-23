@@ -166,8 +166,33 @@ jobs:
             echo "Production DATABASE_URL is empty or unset"; exit 1
           fi
           echo "::add-mask::$url"
-          printf 'DATABASE_URL=%s\n' "$url" >> "$GITHUB_ENV"
-          echo "Loaded production DATABASE_URL into the job environment (value hidden)."
+          # Prisma Migrate uses session-level advisory locks. Neon transaction pooling can
+          # strand such a lock on a reused backend. Keep the secret and application URL
+          # unchanged; derive the direct hostname only inside this migration job.
+          direct_url="$(SOURCE_DATABASE_URL="$url" node <<'NODE'
+          try {
+            const raw = process.env.SOURCE_DATABASE_URL;
+            if (!raw || /[\r\n]/.test(raw)) throw new Error();
+            const parsed = new URL(raw);
+            const direct = 'ep-snowy-dawn-adenibqi.c-2.us-east-1.aws.neon.tech';
+            const pooled = 'ep-snowy-dawn-adenibqi-pooler.c-2.us-east-1.aws.neon.tech';
+            if (!['postgres:', 'postgresql:'].includes(parsed.protocol)
+              || ![direct, pooled].includes(parsed.hostname)
+              || parsed.pathname !== '/neondb' || parsed.hash
+              || !parsed.username || !parsed.password
+              || (parsed.port && parsed.port !== '5432')) throw new Error();
+            parsed.hostname = direct;
+            parsed.searchParams.delete('pgbouncer');
+            process.stdout.write(parsed.toString());
+          } catch {
+            console.error('Refusing migration: database URL is not the expected production Neon database.');
+            process.exit(1);
+          }
+          NODE
+          )"
+          echo "::add-mask::$direct_url"
+          printf 'DATABASE_URL=%s\n' "$direct_url" >> "$GITHUB_ENV"
+          echo "Loaded direct production DATABASE_URL into the migration job (value hidden)."
 
       - name: Validate schema
         run: npx --yes prisma@5.22.0 validate --schema packages/database/prisma/schema.prisma
