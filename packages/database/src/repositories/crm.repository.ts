@@ -404,6 +404,15 @@ export class CrmRepository {
     return { newCustomers, conversations, conversationsAssigned };
   }
 
+  /** Narrow connector approval preview; never returns raw customer metadata. */
+  async getConnectorCustomer(organizationId: string, id: string) {
+    const row = await this.prisma.customer.findFirst({
+      where: { organizationId, id },
+      select: { id: true, firstName: true, lastName: true },
+    });
+    return row ? { id: row.id, name: [row.firstName, row.lastName].filter(Boolean).join(' ') || 'Customer' } : null;
+  }
+
   /**
    * Full customer workspace payload, read from Neon via Prisma.
    *

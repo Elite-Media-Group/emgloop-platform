@@ -1,6 +1,13 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  async rewrites() {
+    return [
+      { source: '/.well-known/oauth-authorization-server', destination: '/api/connector/metadata/authorization' },
+      { source: '/.well-known/oauth-protected-resource/api/connector/mcp', destination: '/api/connector/metadata/resource' },
+      { source: '/.well-known/oauth-protected-resource', destination: '/api/connector/metadata/resource' },
+    ];
+  },
   // @emgloop/brain: pure functions the database package composes for the Creator Hub (2026-09-22).
   transpilePackages: ['@emgloop/shared', '@emgloop/database', '@emgloop/providers', '@emgloop/brain'],
   experimental: {
