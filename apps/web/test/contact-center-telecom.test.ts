@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { monthBounds,summarizeTelecom,type CostResource } from "../src/app/contact-center/telecom-cost.ts";
+import { monthBounds,summarizeTelecom,type CostResource } from "../src/app/contact-center/telecom-cost";
 const account="AC"+"1".repeat(32), did="+14433028681", now="2026-12-31T13:00:00Z";
 const sid=(n:number,p="CA")=>p+String(n).padStart(32,"0");
 const call=(n:number,more:Partial<CostResource>={}):CostResource=>({
