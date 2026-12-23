@@ -30,7 +30,7 @@ try{
   const req=(path,method='GET',body,user=uid)=>new Request(origin+path,{method,headers:{'oai-authenticated-user-id':user,...(method==='POST'?{origin,'content-type':'application/json'}:{})},body});
   return {record,d,uid,env,req};
  });
- const begin=async(c)=>{const r=await worker.fetch(c.req('/loop/start','POST'),c.env);assert.equal(r.status,303);return new URL(r.headers.get('location'));};
+ const begin=async(c)=>{const page=await worker.fetch(c.req('/'),c.env);assert.equal(page.status,200);const csrf=(await page.text()).match(/name="csrf" value="([^"]+)"/)[1];const r=await worker.fetch(new Request(c.env.LOOP_SITE_ORIGIN+'/loop/start',{method:'POST',headers:{'oai-authenticated-user-id':c.uid,origin:c.env.LOOP_SITE_ORIGIN,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({csrf})}),c.env);assert.equal(r.status,303);return new URL(r.headers.get('location'));};
  const callback=(a,code)=>'/loop/callback?'+new URLSearchParams({state:a.searchParams.get('state'),iss:'https://app.emgloop.com',code});
  const issue=async(c,a,user=c.record.userId)=>repo.issueCode({organizationId:org.id,userId:user},{clientId:c.record.clientId,resource,redirectUri:c.record.redirectUri,challenge:a.searchParams.get('code_challenge')});
  const call=async(c,name,args={},user=c.uid)=>{const r=await worker.fetch(c.req('/mcp','POST',JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}}),user),c.env);return (await r.json()).result;};
