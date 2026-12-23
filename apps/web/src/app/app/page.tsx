@@ -114,19 +114,18 @@ async function HomeContent({ session, groups, searchParams }: {
   // The executive component starts the same personal read only after its own
   // guard, concurrently with its organization reads. Other roles read only
   // their own sources and permitted front-door data.
-  const content = creatorSeat ? (
-    <CreatorHome seat={creatorSeat} time={time} />
-  ) : role === 'ADMIN' ? (
-    <AdminHome session={session} principal={principal} readPersonal={readPersonal} groups={groups} />
-  ) : (
-    <ModuleHomeContent session={session} principal={principal} groups={groups} time={time} readPersonal={readPersonal} />
-  );
   return (
     <>
       <StoredDataRefresh />
       {promoteRefused ? <StateBlock kind="attention" compact title="Promote to Work" body={promoteRefused} /> : null}
       {promoteView ? <PromotePanel view={promoteView} returnTo="/app" /> : null}
-      {content}
+      {creatorSeat ? (
+        <CreatorHome seat={creatorSeat} time={time} />
+      ) : role === 'ADMIN' ? (
+        <AdminHome session={session} principal={principal} readPersonal={readPersonal} groups={groups} />
+      ) : (
+        <ModuleHomeContent session={session} principal={principal} groups={groups} time={time} readPersonal={readPersonal} />
+      )}
     </>
   );
 }
