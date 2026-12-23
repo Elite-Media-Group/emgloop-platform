@@ -21,12 +21,9 @@ const tools=[
 const pageProps={page:{type:'integer',minimum:1,maximum:10000},limit:{type:'integer',minimum:1,maximum:50}};
 const schema=(properties={},required=[])=>({type:'object',properties,required,additionalProperties:false});
 const id={type:'string',minLength:1,maxLength:128};
-const change={oneOf:[
- schema({kind:{const:'customer_tag'},customerId:id,tag:{type:'string',minLength:1,maxLength:60},present:{type:'boolean'}},['kind','customerId','tag','present']),
- schema({kind:{const:'work_comment'},workId:id,body:{type:'string',minLength:1,maxLength:2000}},['kind','workId','body']),
- schema({kind:{const:'workflow_pause'},workflowId:id},['kind','workflowId']),
- schema({kind:{const:'booking_publish'},eventId:id,published:{type:'boolean'}},['kind','eventId','published'])
-]};
+// A simple object schema is easier for hosts to import. The backend still
+// applies its exact discriminated-union validator and refuses excess fields.
+const change=schema({kind:{type:'string',enum:['customer_tag','work_comment','workflow_pause','booking_publish']},customerId:id,tag:{type:'string',minLength:1,maxLength:60},present:{type:'boolean'},workId:id,body:{type:'string',minLength:1,maxLength:2000},workflowId:id,eventId:id,published:{type:'boolean'}},['kind']);
 const expandedTools=[
  ['loop_team_roster','List team member names, roles and status.',schema(pageProps),'team_roster'],
  ['loop_crm_customers','Read CRM record IDs and pipeline status only; no names, contact details or intake content.',schema(pageProps),'crm_customers'],
@@ -109,6 +106,39 @@ async function api(env,c,uid,op){
  if(!response.ok)throw fail();
  return response.json();
 }
+// Short-lived commissioning diagnostics. No real mutation is requested.
+// Every read uses the real operation mapping and same owner's audience-bound
+// token; only HTTP status and pass/fail leave this function.
+export async function verifyOperations(env,c,uid){
+ const {bearer,resource}=await access(env,c,uid);
+ if(resource!==EXPANDED)throw fail();
+ const probe=async(name,args,expected=200)=>{
+  try{
+   const op=operation(name,args);
+   const r=await fetch(resource,{method:'POST',headers:{Authorization:'Bearer '+bearer,'X-Loop-Client-Id':c.client,'Content-Type':'application/json'},body:JSON.stringify(op),redirect:'error'});
+   const payload=r.ok?await r.json():null;
+   return {name,status:r.status,passed:r.status===expected,payload};
+  }catch{return {name,status:0,passed:false,payload:null};}
+ };
+ const date=new Date();date.setUTCHours(0,0,0,0);const end=date.toISOString(),start=new Date(date.getTime()-86400000).toISOString();
+ const page={page:1,limit:1};
+ const reads=[
+  ['loop_connection_status',{}],['loop_team_count',{}],['loop_integration_count',{}],['loop_marketplace_totals',{start,end}],
+  ['loop_team_roster',page],['loop_crm_customers',page],['loop_integrations',page],['loop_creators',page],['loop_work_types',page],['loop_my_work',page],
+  ['loop_workflows',page],['loop_contact_center',page],['loop_own_booking',{}],['loop_own_meetings',{limit:1}],['loop_own_accounting',page]
+ ];
+ const results=[];
+ for(let i=0;i<reads.length;i+=3)results.push(...await Promise.all(reads.slice(i,i+3).map(([n,a])=>probe(n,a))));
+ const work=results.find(x=>x.name==='loop_my_work')?.payload?.items?.[0]?.id;
+ const diagnosticId='diagnostic-nonexistent-'+random();
+ const detail=await probe('loop_work_detail',{id:typeof work==='string'?work:diagnosticId});
+ results.push(detail);
+ // A cryptographically random nonexistent workflow and nonexistent approval
+ // exercise the deny paths. Never approve or execute an actual change.
+ const change={kind:'workflow_pause',workflowId:diagnosticId};
+ results.push(await probe('loop_prepare_change',{change},403),await probe('loop_apply_change',{change,approvalId:'diagnostic-nonexistent-'+random()},403));
+ return {mode:'read-only and negative write checks',advertised:inventory.length+expandedInventory.length,passed:results.filter(r=>r.passed).length,checks:results.map(({name,status,passed})=>({name,status,passed}))};
+}
 async function html(env,c,uid,connected,notice=''){
  const csrf=await seal(env,uid,'start-form',{nonce:random(),expires:Date.now()+300000});
  return new Response('<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>EMG Loop Connect</title><style>body{font:16px system-ui;max-width:480px;margin:64px auto;padding:24px;color:#182234}h1{font-size:32px}button{padding:12px 20px;background:#192b47;color:white;border:none;border-radius:8px;font:inherit}a{color:#284a78}</style><h1>EMG Loop Connect</h1><p>'+ (c.expanded?'Private EMG Loop business operations; changes require separate approval.':'Private, aggregate-only EMG Loop access.')+'</p><p>'+ (connected?'Authorization saved. Use the plugin to verify the connection.':'Connect your own EMG Loop owner account.')+'</p><p>'+notice+'</p><form method="post" action="'+c.origin+'/loop/start"><input type="hidden" name="csrf" value="'+csrf+'"><button>'+(c.expanded?'Authorize expanded EMG Loop access':connected?'Reconnect':'Authorize EMG Loop')+'</button></form><p><a href="'+ISSUER+'/app/connections/chatgpt">Manage and revoke grants in EMG Loop</a></p></html>',{headers:{...headers,'Content-Type':'text/html;charset=utf-8','Referrer-Policy':'strict-origin','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; form-action 'self' "+ISSUER+"; base-uri 'none'; frame-ancestors 'none'"}});
@@ -117,6 +147,22 @@ export default {async fetch(req,env){
  const url=new URL(req.url),uid=req.headers.get('oai-authenticated-user-id');
  if(!uid)return json({error:'Authentication required'},401);
  try{
+  if(url.pathname==='/mcp'&&req.method==='POST'){
+   const len=Number(req.headers.get('content-length')||0);if(len>8192)return json({error:'Too large'},413);
+   const reader=req.body?.getReader();if(!reader)return json({error:'Invalid request'},400);
+   let text='',size=0;const decoder=new TextDecoder();
+   for(;;){const n=await reader.read();if(n.done)break;size+=n.value.length;if(size>8192){await reader.cancel();return json({error:'Too large'},413);}text+=decoder.decode(n.value,{stream:true});}text+=decoder.decode();
+   const m=JSON.parse(text);const reply=result=>json({jsonrpc:'2.0',id:m.id??null,result});
+   if(m.method==='server/discover')return reply({supportedVersions:['2026-07-28'],capabilities:{tools:{}}});
+   if(m.method==='tools/list')return reply({tools:[...inventory,...expandedInventory]});
+   if(m.method==='tools/call'){
+    try{const c=cfg(env);const op=operation(m.params?.name,m.params?.arguments??{});if(expandedOnly.has(op.operation)&&!c.expanded)throw fail();const result=await api(env,c,uid,op);
+     if(op.operation==='connection_status'&&result.scope==='business-operations-v2'&&Number(env.LOOP_DIAGNOSTIC_UNTIL)>Date.now())result.verification=await verifyOperations(env,c,uid);
+     return reply({content:[{type:'text',text:JSON.stringify(result)}]});}
+    catch{return reply({isError:true,content:[{type:'text',text:'EMG Loop connection unavailable or operation not permitted. Open the private Site to authorize or reconnect.'}]});}
+   }
+   return json({jsonrpc:'2.0',id:m.id??null,error:{code:-32601,message:'Method not found'}});
+  }
   const c=cfg(env);
   // Sites dispatch authenticates the caller and routes this private Worker. The
   // forwarded request URL may use an internal origin; never use it as an OAuth
@@ -156,20 +202,6 @@ export default {async fetch(req,env){
    const t=await exchange({...c,resource},{grant_type:'authorization_code',code,code_verifier:p.verifier,redirect_uri:c.redirect});
    await env.DB.prepare('UPDATE loop_vault SET tokens=?,lock_id=NULL WHERE user_id=?').bind(await seal(env,uid,'tokens',t),uid).run();
    return new Response(null,{status:303,headers:{...headers,Location:c.origin+'/'}});
-  }
-  if(url.pathname==='/mcp'&&req.method==='POST'){
-   const len=Number(req.headers.get('content-length')||0);if(len>8192)return json({error:'Too large'},413);
-   const reader=req.body?.getReader();if(!reader)return json({error:'Invalid request'},400);
-   let text='',size=0;const decoder=new TextDecoder();
-   for(;;){const n=await reader.read();if(n.done)break;size+=n.value.length;if(size>8192){await reader.cancel();return json({error:'Too large'},413);}text+=decoder.decode(n.value,{stream:true});}text+=decoder.decode();
-   const m=JSON.parse(text);const reply=result=>json({jsonrpc:'2.0',id:m.id??null,result});
-   if(m.method==='server/discover')return reply({supportedVersions:['2026-07-28'],capabilities:{tools:{}}});
-   if(m.method==='tools/list')return reply({tools:c.expanded?[...inventory,...expandedInventory]:inventory});
-   if(m.method==='tools/call'){
-    try{const op=operation(m.params?.name,m.params?.arguments??{});if(expandedOnly.has(op.operation)&&!c.expanded)throw fail();const result=await api(env,c,uid,op);return reply({content:[{type:'text',text:JSON.stringify(result)}]});}
-    catch{return reply({isError:true,content:[{type:'text',text:'EMG Loop connection unavailable or operation not permitted. Open the private Site to authorize or reconnect.'}]});}
-   }
-   return json({jsonrpc:'2.0',id:m.id??null,error:{code:-32601,message:'Method not found'}});
   }
   return json({error:'Not found'},404);
  }catch{return json({error:'Connection unavailable'},503);}
