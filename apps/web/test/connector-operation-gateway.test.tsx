@@ -71,3 +71,10 @@ test('permission is checked again before executing an approved write', async () 
   assert.deepEqual(await f.run(request), { ok: false, code: 'FORBIDDEN' });
   assert.equal(f.executions(), 0);
 });
+
+test('revoked grant cannot execute after approval is consumed', async () => {
+  let calls = 0;
+  const f = fixture({ authenticate: async () => ++calls === 1 ? principal : null });
+  assert.deepEqual(await f.run(request), { ok: false, code: 'UNAUTHENTICATED' });
+  assert.equal(f.executions(), 0);
+});

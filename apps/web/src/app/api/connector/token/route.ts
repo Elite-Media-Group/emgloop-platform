@@ -24,6 +24,7 @@ export async function POST(request: Request) {
     if (uniqueParam(p, 'client_id') !== config.clientId || p.has('client_secret')) return error('invalid_client', 401);
     const type = uniqueParam(p, 'grant_type');
     if ((type !== 'refresh_token' || p.has('resource')) && uniqueParam(p, 'resource') !== config.resource) return error('invalid_target');
+    if (!await connectorAuth.takeThrottle('token:'+config.clientId,120)) return Response.json({error:'temporarily_unavailable'},{status:429,headers:{...headers,'Retry-After':'60'}});
     if (p.has('scope') && uniqueParam(p, 'scope') !== CONNECT_SCOPE) return error('invalid_scope');
     if (type === 'authorization_code') {
       const code = uniqueParam(p, 'code'), verifier = uniqueParam(p, 'code_verifier');

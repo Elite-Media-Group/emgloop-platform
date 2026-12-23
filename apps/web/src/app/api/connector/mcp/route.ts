@@ -15,7 +15,9 @@ export async function POST(request:Request) {
   const unauthorized=()=>new Response(null,{status:401,headers:{...headers,'WWW-Authenticate':`Bearer resource_metadata="${protectedResourceMetadataUrl(config)}", scope="${CONNECT_SCOPE}"`}});
   if(!bearer||!TOKEN_SHAPE.test(bearer)) return unauthorized();
   try {
-    if(!await connectorAuth.authenticate(bearer,config,config.allowedUsers)) return unauthorized();
+    const principal=await connectorAuth.authenticate(bearer,config,config.allowedUsers);
+    if(!principal) return unauthorized();
+    if(!await connectorAuth.takeThrottle('mcp:'+principal.connectionId,120)) return new Response(null,{status:429,headers:{...headers,'Retry-After':'60'}});
     const server=createLoopMcp(config,bearer);
     const transport=new WebStandardStreamableHTTPServerTransport({sessionIdGenerator:undefined,enableJsonResponse:true,maxRequestBodySize:65536});
     await server.connect(transport);

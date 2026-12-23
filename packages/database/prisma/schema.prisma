@@ -9043,3 +9043,13 @@ model LoopConnectorApproval {
   @@index([grantId])
   @@map("loop_connector_approvals")
 }
+
+// Shared, bounded fixed-window throttles for the private connector.
+model LoopConnectorThrottle {
+  key String
+  windowStart DateTime
+  count Int @default(1)
+  @@id([key, windowStart])
+  @@index([windowStart])
+  @@map("loop_connector_throttles")
+}

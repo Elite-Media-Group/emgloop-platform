@@ -2,10 +2,16 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { repositories, PIPELINE_STATUSES, type Resource, type Action, type PipelineStatus } from '@emgloop/database';
+import { repositories, prisma, PIPELINE_STATUSES, type Resource, type Action, type PipelineStatus } from '@emgloop/database';
 import { connectorAuth } from './runtime';
 import { createOperationGateway, type ConnectionPrincipal, type Operation } from './operation-gateway';
 import { creatorDomain } from '../creator/creator-runtime';
+import { allowed as contactCenterAllowed } from '../app/app/admin/contact-center/costs/access';
+import { firms, period } from '../app/contact-center/server';
+import { loadYourDay } from '../daily-loop/your-day';
+import { ownCaptures } from '../notetaker/capture';
+import { readConnectorBookSnapshot } from '../app/app/admin/accounting/server';
+import { workspaceChange, workspaceChanges } from './workspace-changes';
 import type { ConnectConfig } from './config';
 
 const digest = (customerId: string, status: string) => createHash('sha256').update(JSON.stringify({ customerId, status })).digest('hex');
@@ -80,6 +86,49 @@ export function createLoopMcp(config: ConnectConfig, bearer: string) {
     const rows = await repositories.work.listWorkTypes(p.organizationId);
     return { total: rows.length, page:a.page, items:rows.slice((a.page-1)*a.limit,a.page*a.limit).map(r => ({ id:r.id, name:r.name, description:r.description })) };
   });
+  registerRead('loop_contact_center_workspaces','Read eligible Contact Center workspaces, seat limits and aggregate activity; no caller files, transcripts, agent passwords or configuration.',z.object({page,limit}).strict(),'intelligence',async(p,a)=>{
+    if(!contactCenterAllowed(p)) throw new Error('FORBIDDEN');
+    const rows=await firms(prisma,p.organizationId);
+    return {month:period(),total:rows.length,page:a.page,items:rows.slice((a.page-1)*a.limit,a.page*a.limit).map(r=>({
+      id:r.id,name:r.name,vertical:r.vertical,plan:r.plan,seats:r.seats,status:r.status,contacts:r.contacts,calls:r.calls,
+      activeMembers:r.members.filter(m=>m.active).length,totalMembers:r.members.length,revision:r.revision
+    }))};
+  });
+  registerRead('loop_own_calendar','Read your own cached calendar for today, with provider freshness. Cannot access another employee calendar.',empty,'employeeIntelligence',async p=>{
+    const d=await loadYourDay(p,{allowRefresh:false});
+    if(!d)return {state:'NOT_AVAILABLE'};
+    const event=(e:typeof d.todaySchedule.timed[number])=>({eventId:e.eventId,summary:e.summary,startsAt:e.startsAt,endsAt:e.endsAt,allDay:e.allDay,startDate:e.startDate,endDateExclusive:e.endDateExclusive,status:e.status});
+    return {zone:d.zone,today:d.today,freshness:d.freshness,lastSyncedAt:d.lastSyncedAt,
+      timed:d.todaySchedule.timed.slice(0,50).map(event),allDay:d.todaySchedule.allDay.slice(0,50).map(event),
+      truncated:d.todaySchedule.timed.length>50||d.todaySchedule.allDay.length>50};
+  });
+  registerRead('loop_own_notetaker_captures','Read the status of your own Notetaker captures, not recordings, transcripts, provider credentials or other employee meetings.',z.object({limit}).strict(),'employeeIntelligence',async(p,a)=>{
+    const rows=await prisma.meetingCapture.findMany({where:ownCaptures(p),orderBy:{createdAt:'desc'},take:a.limit+1,select:{id:true,title:true,status:true,meetingAt:true,createdAt:true}});
+    return {items:rows.slice(0,a.limit),truncated:rows.length>a.limit};
+  });
+  registerRead('loop_own_booking_settings','Read your own published booking profile and event types; no other employee calendar or booking guest PII.',empty,'employeeIntelligence',async p=>{
+    const profile=await prisma.employeeBookingProfile.findFirst({where:{userId:p.userId,user:{organizationId:p.organizationId}},select:{
+      slug:true,isPublished:true,timeZone:true,notetakerDefault:true,eventTypes:{take:50,orderBy:{createdAt:'desc'},select:{id:true,slug:true,title:true,durationMinutes:true,style:true,isPublished:true,notetakerPolicy:true}}
+    }});
+    return {profile};
+  });
+  registerRead('loop_own_accounting_snapshot','Read the Loop-stored QuickBooks invoice snapshot for your existing authorized accounting connection. Not a live QuickBooks refresh.',z.object({page,limit}).strict(),'intelligence',async(p,a)=>{
+    const result=await readConnectorBookSnapshot(p,a.page,a.limit);
+    return result??{state:'NOT_CONNECTED'};
+  });
+  registerRead('loop_list_workflows','Read organization CRM workflow names, activation and last-run status; excludes executable definitions.',z.object({page,limit}).strict(),'workflows',async(p,a)=>{
+    const rows=await repositories.workflows.listWorkflows(p.organizationId);
+    return {total:rows.length,page:a.page,items:rows.slice((a.page-1)*a.limit,a.page*a.limit)};
+  });
+  registerRead('loop_my_work_queue','Read your own active work queue and stage status.',z.object({page,limit}).strict(),'work',async(p,a)=>{
+    const rows=await repositories.work.listMyWork(p.userId,p.organizationId);
+    return {total:rows.length,page:a.page,items:rows.slice((a.page-1)*a.limit,a.page*a.limit).map(r=>({id:r.id,title:r.title,status:r.status,expectedReturnAt:r.expectedReturnAt,
+      stages:r.stages.map(s=>({id:s.id,name:s.name,status:s.status,ownerUserId:s.ownerUserId,dueAt:s.dueAt}))}))};
+  });
+  registerRead('loop_get_work_item','Read a specific tenant-scoped work item and internal stage status; no raw metadata or comments.',z.object({id:z.string().min(1).max(128)}).strict(),'work',async(p,a)=>{
+    const r=await repositories.work.getWorkInstance(p.organizationId,a.id);
+    return r?{id:r.id,title:r.title,status:r.status,expectedReturnAt:r.expectedReturnAt,stages:r.stages.map(s=>({id:s.id,name:s.name,status:s.status,ownerUserId:s.ownerUserId,dueAt:s.dueAt}))}:{state:'NOT_FOUND'};
+  });
   server.registerTool('loop_request_pipeline_status_change', { description: 'Prepare a CRM pipeline status change for approval in Loop. Does not change the CRM record. Open the returned approval URL and approve as yourself.', inputSchema: stageArgs, annotations: { readOnlyHint:false, destructiveHint:false, openWorldHint:false } }, async args => {
     try {
       const p = await auth();
@@ -112,5 +161,16 @@ export function createLoopMcp(config: ConnectConfig, bearer: string) {
     const result=await dispatch({bearer,operation:change.name,args:{customerId:a.customerId,status:a.status},approvalId:a.approvalId});
     return result.ok ? readResult(result.value) : error(result.code);
   });
+  const changes=workspaceChanges(config,bearer);
+  server.registerTool('loop_prepare_workspace_change',{
+    description:'Prepare one explicit CRM tag change, internal work comment, workflow pause, or own booking-event publication change. Requires human approval in Loop; no business record is modified by preparation.',
+    inputSchema:z.object({change:workspaceChange}).strict(),
+    annotations:{readOnlyHint:false,destructiveHint:false,openWorldHint:false}
+  },async a=>{try{const r=await changes.prepare(a.change);return r?readResult(r):error('FORBIDDEN_OR_NOT_FOUND');}catch{return error('APPROVAL_FAILED');}});
+  server.registerTool('loop_apply_workspace_change',{
+    description:'Execute exactly the change confirmed by the current owner in Loop using its single-use, unexpired approval ID.',
+    inputSchema:z.object({change:workspaceChange,approvalId:z.string().min(1).max(128)}).strict(),
+    annotations:{readOnlyHint:false,destructiveHint:true,openWorldHint:false}
+  },async a=>{try{const r=await changes.apply(a.change,a.approvalId);return r.ok?readResult(r.value):error(r.code);}catch{return error('EXECUTION_FAILED');}});
   return server;
 }

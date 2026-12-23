@@ -70,8 +70,13 @@ export function createOperationGateway(operations: readonly Operation[], ports: 
         if (!request.approvalId || !(await ports.consumeApproval(
           principal, operation.name, args, request.approvalId,
         ))) return fail('APPROVAL_REQUIRED');
-        // Authority may have been revoked while approval was consumed.
-        if (!(await ports.can(principal, operation.permission))) return fail('FORBIDDEN');
+        // Re-check the grant and actor after approval. A revoked/rotated token cannot
+        // continue just because its former owner retains the underlying IAM permission.
+        const current = await ports.authenticate(request.bearer);
+        if (!current || current.connectionId !== principal.connectionId ||
+            current.organizationId !== principal.organizationId || current.userId !== principal.userId) return fail('UNAUTHENTICATED');
+        if (!(await ports.can(current, operation.permission))) return fail('FORBIDDEN');
+        return { ok: true, value: await operation.execute(current, args) };
       }
       // Real operations must reuse their domain service's validation, tenant
       // scope, idempotency, audit and transaction guarantees.

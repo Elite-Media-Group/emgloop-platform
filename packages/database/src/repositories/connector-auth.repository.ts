@@ -23,6 +23,21 @@ const tokenResult = (access: string, refresh: string): Tokens => ({
 export class ConnectorAuthRepository {
   constructor(private readonly db: PrismaClient) {}
 
+  // One atomic counter per minute shared by server instances. Fixed global token
+  // budget complements provider edge rate limits; authentication is still mandatory.
+  async takeThrottle(key: string, limit: number, now = new Date()) {
+    const windowStart = new Date(Math.floor(now.getTime()/60_000)*60_000);
+    const bucket = hash(key);
+    const result = await this.db.loopConnectorThrottle.upsert({
+      where: { key_windowStart: { key: bucket, windowStart } },
+      create: { key: bucket, windowStart },
+      update: { count: { increment: 1 } },
+      select: { count: true },
+    });
+    if (result.count === 1) await this.db.loopConnectorThrottle.deleteMany({ where: { windowStart: { lt: new Date(windowStart.getTime()-86_400_000) } } });
+    return result.count <= limit;
+  }
+
   async issueCode(p: Principal, client: Client & { redirectUri: string; challenge: string }, now = new Date()) {
     const code = secret();
     return this.db.$transaction(async (tx) => {
