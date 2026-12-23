@@ -2,7 +2,7 @@ import {timingSafeEqual} from 'crypto';
 import {repositories} from '@emgloop/database';
 import {getSession} from '../../../../auth/auth';
 import {resolveWorkspaceRole} from '../../../../workspaces/role-router';
-import {readTrendResearch,researchTrendBatch,sweepTrendResearch} from '../../../../trends/research';
+import {readTrendResearch,subscribeTrendResearch,sweepTrendResearch} from '../../../../trends/research';
 export const dynamic='force-dynamic';
 export const runtime='nodejs';
 export const maxDuration=60;
@@ -19,5 +19,5 @@ export async function POST(request:Request){
  // Session requests are same-origin only; a cross-site form must not spend the research budget.
  if(request.headers.get('origin')!==new URL(request.url).origin)return Response.json({error:'Invalid origin'},{status:403,headers});
  const p=await staff();if(!p)return Response.json({error:'Unauthorized'},{status:401,headers});
- try{return Response.json(await researchTrendBatch(p),{headers});}catch{return Response.json({briefs:[],status:'Research temporarily unavailable'},{status:503,headers});}
+ try{return Response.json(await subscribeTrendResearch(p),{headers});}catch{return Response.json({briefs:[],status:'Research temporarily unavailable'},{status:503,headers});}
 }

@@ -27,6 +27,14 @@ export async function readTrendResearch(principal:Principal,now=new Date()):Prom
   return {briefs:(row?.briefs??[]).filter(b=>Date.parse(b.expiresAt)>+now&&Date.parse(b.researchedAt)<=+now),status:row.status};
  }catch{return {briefs:[],status:'Research temporarily unavailable'};}
 }
+// Interactive requests only register an authorized subscriber and return cached results.
+// The existing scheduled sweep is the sole model execution path.
+export async function subscribeTrendResearch(principal:Principal,now=new Date()):Promise<ResearchRead>{
+ const {authorize}=governedGateway();
+ if(!await authorize(principal,AI_TASK_TREND_RESEARCH))return {briefs:[],status:'Research access unavailable'};
+ await store().setJSON(`subscribers/${tenant(principal.organizationId)}`,{...principal,expiresAt:new Date(+now+30*86400_000).toISOString()});
+ return readTrendResearch(principal,now);
+}
 export async function researchTrendBatch(principal:Principal,now=new Date()):Promise<ResearchRead>{
  const current=await readTrendResearch(principal,now);
  const {gateway,authorize}=governedGateway();
