@@ -1,7 +1,7 @@
 import { CONNECT_SCOPE, REDIRECT_URI, connectConfig, type ConnectConfig } from './config';
 
 export type PersonalClient = ConnectConfig & { redirectUri: string; personal: true };
-export type RegisteredClient = ConnectConfig & { redirectUri: string; personal: boolean };
+export type RegisteredClient = ConnectConfig & { redirectUri: string; personal: boolean; expanded?: boolean };
 
 // Independently enabled, exact owner and callback registration, no wildcard redirect.
 export function personalClients(env: Record<string,string|undefined> = process.env): PersonalClient[] {
@@ -33,5 +33,16 @@ export function registeredClient(clientId: string|null, env: Record<string,strin
   const direct = connectConfig(env);
   if (direct && direct.clientId === clientId) return {...direct,redirectUri:REDIRECT_URI,personal:false};
   return personalClients(env).find(c=>c.clientId===clientId) ?? null;
+}
+// Expanded grants have a distinct resource/audience; old access and refresh
+// tokens cannot authorize the new tools, even for the same registered owner.
+export function expandedPersonalClients(env: Record<string,string|undefined> = process.env): RegisteredClient[] {
+  if (env.LOOP_PERSONAL_OPERATIONS_ENABLED !== 'true') return [];
+  return personalClients(env).map(c=>({...c,resource:c.issuer+'/api/connector/personal/operations',expanded:true}));
+}
+export function registeredResourceClient(clientId:string|null, resource:string|null, env:Record<string,string|undefined>=process.env): RegisteredClient|null {
+  const legacy=registeredClient(clientId,env);
+  if(legacy&&(!resource||resource===legacy.resource))return legacy;
+  return expandedPersonalClients(env).find(c=>c.clientId===clientId&&c.resource===resource)??null;
 }
 export { CONNECT_SCOPE };
