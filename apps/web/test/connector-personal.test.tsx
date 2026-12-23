@@ -5,10 +5,13 @@ import {parseAuthorization} from '../src/connector/config';
 import {financialTotals,personalRequest,validWindow} from '../src/connector/personal-operations';
 const entries=[{clientId:'owner-a-client-1234567890',redirectUri:'https://a.example.test/loop/callback',userId:'owner-a'},{clientId:'owner-b-client-1234567890',redirectUri:'https://b.example.test/loop/callback',userId:'owner-b'}] as const;
 const env={LOOP_PERSONAL_BRIDGE_ENABLED:'true',LOOP_CONNECT_ORIGIN:'https://loop.example.test',LOOP_CONNECT_ALLOWED_USER_IDS:'owner-a,owner-b',LOOP_PERSONAL_BRIDGE_CLIENTS:JSON.stringify(entries)};
-test('bridge disabled by default, requires two distinct explicitly registered owners and exact callback',()=>{
+test('bridge disabled by default, allows one or two distinct explicitly registered owners and exact callbacks',()=>{
   assert.equal(personalClients({...env,LOOP_PERSONAL_BRIDGE_ENABLED:'false'}).length,0);
   assert.equal(personalClients(env).length,2);
-  for(const altered of [[entries[0]],[entries[0],{...entries[1],userId:'owner-a'}],[entries[0],{...entries[1],redirectUri:'https://b.example.test/loop/callback?x=1'}],[entries[0],{...entries[1],clientId:entries[0].clientId}],[entries[0],{...entries[1],userId:'outsider'}]]) assert.equal(personalClients({...env,LOOP_PERSONAL_BRIDGE_CLIENTS:JSON.stringify(altered)}).length,0);
+  const single={...env,LOOP_PERSONAL_BRIDGE_CLIENTS:JSON.stringify([entries[0]])};
+  assert.deepEqual(personalClients(single).map(c=>c.allowedUsers),[['owner-a']]);
+  assert.equal(registeredClient(entries[1].clientId,single),null);
+  for(const altered of [[],[...entries,entries[0]],[entries[0],{...entries[1],userId:'owner-a'}],[entries[0],{...entries[1],redirectUri:'https://b.example.test/loop/callback?x=1'}],[entries[0],{...entries[1],clientId:entries[0].clientId}],[entries[0],{...entries[1],userId:'outsider'}]]) assert.equal(personalClients({...env,LOOP_PERSONAL_BRIDGE_CLIENTS:JSON.stringify(altered)}).length,0);
 });
 test('personal client uses different resource, exact redirect and one owner',()=>{
   const a=registeredClient(entries[0].clientId,env)!;
