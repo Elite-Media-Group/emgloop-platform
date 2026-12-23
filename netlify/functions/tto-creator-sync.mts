@@ -1,6 +1,6 @@
-import { prisma, CreatorAnalyticsReviewRepository, TtoMediaRepository, TtoMediaService } from '@emgloop/database';
-import { readBusinessConfig, TtoPublicApi } from '@emgloop/providers';
-import { appOrigin } from '@emgloop/shared';
+import { prisma, CreatorAnalyticsReviewRepository, TtoMediaRepository, TtoMediaService } from '../../packages/database/src/index';
+import { readBusinessConfig, TtoPublicApi } from '../../packages/providers/src/index';
+import { appOrigin } from '../../packages/shared/src/index';
 // Scheduled functions cannot be invoked through a public HTTP URL. Only the published deploy runs.
 export default async () => {
     // Cached coaching evidence expires independently of whether a creator revisits the page.
