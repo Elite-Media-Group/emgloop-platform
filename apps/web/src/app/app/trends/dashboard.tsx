@@ -13,9 +13,21 @@ export function AutomatedTrends({snapshots,error,audience,creatorName}:{snapshot
  const [research,setResearch]=useState<{briefs:ResearchBrief[];status:string}>({briefs:[],status:'Research queued'});
  useEffect(()=>{
   const abort=new AbortController();
-  async function refresh(){try{const r=await fetch('/api/trends/research',{method:'POST',signal:abort.signal});if(r.ok)setResearch(await r.json());}catch{if(!abort.signal.aborted)setResearch(old=>({...old,status:'Research temporarily unavailable'}));}}
-  void fetch('/api/trends/research',{signal:abort.signal}).then(async r=>{if(r.ok)setResearch(await r.json());}).catch(()=>{});
-  void refresh();const timer=setInterval(refresh,600_000);return()=>{abort.abort();clearInterval(timer);};
+  let pending=false;
+  let subscribed=false;
+  async function refresh(){
+   if(pending||document.visibilityState==='hidden')return;
+   pending=true;
+   try{
+    const r=await fetch('/api/trends/research',{method:subscribed?'GET':'POST',signal:abort.signal});
+    if(r.ok){subscribed=true;setResearch(await r.json());}
+   }catch{if(!abort.signal.aborted)setResearch(old=>({...old,status:'Research temporarily unavailable'}));}
+   finally{pending=false;}
+  }
+  void refresh();
+  const timer=setInterval(refresh,60_000);
+  document.addEventListener('visibilitychange',refresh);
+  return()=>{abort.abort();clearInterval(timer);document.removeEventListener('visibilitychange',refresh);};
  },[]);
  const briefFor=(key:string)=>research.briefs.find(b=>b.key===key&&Date.parse(b.expiresAt)>Date.now());
  const [tab,setTab]=useState<'overview'|'research'|'connections'>('overview');
