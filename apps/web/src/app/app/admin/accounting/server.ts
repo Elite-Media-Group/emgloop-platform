@@ -50,6 +50,16 @@ export async function access(write = false) {
   if (!a) notFound();
   return a;
 }
+/** Connector read matches accounting's owner + tenant boundary. Never selects the credential box. */
+export async function readConnectorBookSnapshot(p:{organizationId:string;userId:string;systemRole:string},page:number,limit:number){
+  if(!['OWNER','ADMIN'].includes(p.systemRole))return null;
+  const [a]=await prisma.$queryRaw<{company:string;current_book:Snapshot;updated:Date}[]>`
+    SELECT company,current_book,updated FROM loop_books.account WHERE owner_id=${p.userId} AND org=${p.organizationId}`;
+  if(!a)return null;
+  const invoices=a.current_book.invoices;
+  return {company:a.company,asOf:a.updated,bookDate:a.current_book.date,source:a.current_book.source,
+    totalInvoices:invoices.length,page,items:invoices.slice((page-1)*limit,page*limit).map(i=>({id:i.id,customer:i.name,number:i.num,date:i.date,due:i.due,total:i.total,open:i.open}))};
+}
 export async function view(a: Account): Promise<View> {
   const drafts = await prisma.$queryRaw<
     Draft[]

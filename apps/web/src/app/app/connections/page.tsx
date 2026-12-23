@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { requirePermission } from '../../../auth/guard';
 import { LOOP_HOME } from '../../../auth/landing';
 import { googleWorkspace } from '../../../google/google-runtime';
@@ -62,6 +63,7 @@ export default async function ConnectionsPage({ searchParams }: { searchParams?:
         ) : (
           <StateBlock kind="denied" title="You cannot view connections here" body="Your role in this organization does not include a Google connection." />
         )}
+        <Link className="loop-btn" href="/app/connections/chatgpt">Manage ChatGPT connections</Link>
         <SourceConnectionsPanel status={connectionStatus} outcome={connectionOutcomeParam(searchParams)} baselineOutcome={baselineOutcomeParam(searchParams)} contentOutcome={contentOutcomeParam(searchParams)} time={viewerTime()} />
       </LoopPage>
     </WorkspaceShell>

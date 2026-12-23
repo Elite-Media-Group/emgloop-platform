@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {columns,csv,makeRows,scheduleDue,validateMilestone,defaultColumns} from "../src/app/contact-center/source-report-model.ts";
+import {columns,csv,makeRows,scheduleDue,validateMilestone,defaultColumns} from "../src/app/contact-center/source-report-model";
 const source="emg",tz="America/New_York";
 test("one row per trusted intake and source, corrections retain explicit dates; no PII columns",()=>{
  const a={id:"1",sourceId:source,firmCode:"CODE",campaign:"SSDI",arrival:"2026-12-16T23:00:00Z",logged:"2026-12-17T00:00:00Z",outcome:"Spoke with contact",complete:true};

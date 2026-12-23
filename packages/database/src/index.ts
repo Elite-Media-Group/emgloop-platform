@@ -1118,3 +1118,5 @@ export { OwnedMediaRepository, OwnedMediaSchemaMissing, sourceRepositoryRegistra
 export type { OwnedMediaActor, SourceRepositoryRegistration } from './repositories/owned-media.repository';
 export { OwnedMediaService, OWNED_MEDIA_PILOT_KEY, ownedMediaChangeHash, proposalEdits, reviewAnswer } from './services/owned-media/owned-media.service';
 export type { OwnedMediaEvidenceRef, OwnedMediaFailure, OwnedMediaGap, OwnedMediaOutcome, OwnedMediaPrincipal, OwnedMediaServiceDeps, OwnedMediaSourcePin } from './services/owned-media/owned-media.service';
+
+export { ConnectorAuthRepository, connectorPkceChallenge } from './repositories/connector-auth.repository';

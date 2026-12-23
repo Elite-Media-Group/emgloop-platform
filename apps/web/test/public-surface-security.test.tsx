@@ -13,6 +13,7 @@
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import ts from 'typescript';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -34,21 +35,31 @@ function walk(dir: string): string[] {
 }
 const SOURCES = walk(SRC).filter((p) => /\.(ts|tsx)$/.test(p)).map((p) => ({ rel: relative(SRC, p), src: readFileSync(p, 'utf8') }));
 
-/** Body of the function whose declaration starts at `from`, by brace matching. */
+/** Parse real function bodies, including typed return signatures and nested actions. */
 function bodyAt(src: string, from: number): string {
-  let i = from;
-  let paren = 0;
-  for (; i < src.length; i++) {
-    if (src[i] === '(') paren++;
-    else if (src[i] === ')' && --paren === 0) break;
+  const ast = ts.createSourceFile('security-scan.tsx', src, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let result = '';
+  function visit(node: ts.Node): void {
+    if (ts.isFunctionDeclaration(node) && node.body && node.name &&
+        node.getStart(ast) <= from && from < node.name.getEnd()) {
+      result = node.body.getText(ast);
+      return;
+    }
+    ts.forEachChild(node, visit);
   }
-  const open = src.indexOf('{', i);
-  let depth = 0;
-  for (let j = open; j < src.length; j++) {
-    if (src[j] === '{') depth++;
-    else if (src[j] === '}' && --depth === 0) return src.slice(open, j + 1);
-  }
-  return src.slice(open);
+  visit(ast);
+  return result;
+}
+function source(rel: string) {
+  return readFileSync(join(SRC, rel), 'utf8');
+}
+function namedBody(rel: string, name: string) {
+  const src = source(rel);
+  const decl = new RegExp('(?:export )?(?:default )?(?:async )?function ' + name + '\\s*\\(').exec(src);
+  assert.ok(decl, rel + '::' + name);
+  const body = bodyAt(src, decl.index);
+  assert.ok(body, rel + '::' + name + ' body');
+  return body;
 }
 
 // ---------------------------------------------------------------------------
@@ -120,6 +131,10 @@ describe('Public pages expose only the reviewed data', () => {
   PUBLIC_PAGES.add('book/page.tsx');
   PUBLIC_PAGES.add('book/preview/page.tsx');
   for (const page of publicBookingPages) PUBLIC_PAGES.add(page);
+  const centerPages = ['contact-center/page.tsx', 'contact-center/admin/page.tsx',
+    'contact-center/agent/page.tsx', 'contact-center/client/page.tsx',
+    'contact-center/practice/page.tsx', 'contact-center/return-upload/page.tsx'];
+  for (const page of centerPages) PUBLIC_PAGES.add(page);
   const DATA = /@emgloop\/database|crm\/crm-data|repositories|prisma|crmRepos/;
 
   const pages = walk(join(SRC, 'app'))
@@ -135,6 +150,21 @@ describe('Public pages expose only the reviewed data', () => {
     for (const p of pages.filter((page) => !publicBookingPages.includes(page))) {
       assert.equal(DATA.test(readFileSync(join(SRC, 'app', p), 'utf8')), false, p);
     }
+  });
+  it('Contact Center pages are credential-gated or non-data shells', () => {
+    for (const [page, mode] of [['page.tsx','home'], ['agent/page.tsx','agent'], ['client/page.tsx','client']]) {
+      assert.match(source('app/contact-center/' + page), new RegExp('return entry\\("' + mode + '"\\)'));
+    }
+    const entry = namedBody('app/contact-center/portal-entry.tsx', 'entry');
+    assert.match(entry, /const data = await portal\(\);[\s\S]*?if \(!data\) return <Login[\s\S]*?return <Workspace initial=\{data\}/);
+    assert.match(namedBody('app/contact-center/server.ts', 'portal'), /const me = await identity\(prisma\);\s*return me \? readDesk\(prisma, me\) : null/);
+    assert.match(source('app/contact-center/admin/page.tsx'), /redirect\("\/app\/admin\/contact-center"\)/);
+    assert.match(namedBody('app/contact-center/practice/page.tsx', 'Page'), /await staff\(\);[\s\S]*?<Workspace initial=\{practice\(\)\}/);
+    const upload = source('app/contact-center/return-upload/page.tsx');
+    assert.match(upload, /"use client"/);
+    assert.doesNotMatch(upload, DATA);
+    const handler = source('app/contact-center/return-upload/api/route.ts');
+    assert.match(handler, /digest=\$\{digest\}[\s\S]*?state='Requested' AND expires>now\(\)[\s\S]*?if\(!row\|\|row.attempts>=5\)return fail\(\);[\s\S]*?if\(!matchesPin\(digest,pin,row.pin_mac,key\)\)[\s\S]*?return fail\(\);[\s\S]*?sealDocument\(/);
   });
   it('booking pages select only published schedules for active hosts and expose no contact data', () => {
     const [hostPage, eventPage] = publicBookingPages.map((page) =>
@@ -155,7 +185,7 @@ describe('Public pages expose only the reviewed data', () => {
 });
 
 describe('Every server action authenticates, except the reviewed sign-in flows', () => {
-  const BASE_GUARD = /\b(requirePermission|requireWorkspace|requireWorkspaceSession|requireCrmContext|getSession|getSessionBinding)\(/;
+  const BASE_GUARD = /\b(requirePermission|requireWorkspacePermission|requireWorkspace|requireWorkspaceSession|requireCrmContext|getSession|getSessionBinding)\(/;
   // Reachable before sign-in by design: each is token-, credential- or rate-limited.
   const PUBLIC_ACTIONS = new Set([
     'loginAction', 'logoutAction', 'loopLoginAction',
@@ -169,6 +199,48 @@ describe('Every server action authenticates, except the reviewed sign-in flows',
     for (const m of src.matchAll(/export async function (require\w+|businessPrincipal)\s*\(/g)) {
       if (BASE_GUARD.test(bodyAt(src, m.index!))) helperGuards.add(m[1]!);
     }
+  }
+
+  // These two modules use separate, real credential boundaries. Keep recognition
+  // specific to the importing file and pin the guards rather than exempting folders.
+  const centerServer = 'app/contact-center/server.ts';
+  function scopedLegacyGuard(rel: string, name: string, body: string): boolean {
+    if (rel === 'app/app/admin/accounting/actions.ts' && ['bookAction','prepareCenterDraft'].includes(name)) {
+      assert.match(source(rel), /import \{\s*access,[\s\S]*?\} from "\.\/server"/);
+      assert.match(namedBody('app/app/admin/accounting/server.ts', 'access'), /await requireWorkspacePermission\([\s\S]*?if \(!\["OWNER", "ADMIN"\]\.includes\(s.systemRole\)\) notFound\(\);[\s\S]*?owner_id=\$\{s.userId\} AND org=\$\{s.organizationId\}[\s\S]*?if \(!a\) notFound\(\)/);
+      return /const a = await access\(true\)/.test(body);
+    }
+    if (!rel.startsWith('app/contact-center/') || !rel.endsWith('actions.ts')) return false;
+    const identity = namedBody(centerServer, 'identity');
+    assert.match(identity, /if \(!token\) return null;[\s\S]*?s.digest=\$\{hashToken\(token\)\} AND s.expires>now\(\) AND m.active AND f.status='Active'/);
+    const staff = namedBody(centerServer, 'staff');
+    assert.match(staff, /await requireWorkspacePermission\([\s\S]*?if \(!allowed\(s\)\) notFound\(\)/);
+    if (rel === 'app/contact-center/actions.ts' && name === 'signIn') {
+      // Public credential exchange: invitation digest/expiry or password, failure
+      // lockout and verified member before issuing a session.
+      return /m.invite=\$\{hashToken\(code\)\} AND m.expires>now\(\)[\s\S]*?verifyPassword\(pass, row.secret\)[\s\S]*?if \(!matches.length\)[\s\S]*?return false;[\s\S]*?INSERT INTO loop_center.sessions/.test(body);
+    }
+    if (rel === 'app/contact-center/actions.ts' && name === 'signOut') {
+      return /const t = cookies\(\).get\(cookie\)\?\.value;[\s\S]*?if \(t\)[\s\S]*?DELETE FROM loop_center.sessions WHERE digest=\$\{hashToken\(t\)\}/.test(body);
+    }
+    if (/await staff\((?:true|false)?\)/.test(body)) {
+      assert.match(source(rel), /import \{[^}]*\bstaff\b[^}]*\} from "\.\/server"/);
+      return true;
+    }
+    if (rel === 'app/contact-center/message-actions.ts') {
+      assert.match(namedBody(rel,'access'), /await identity\(db\);[\s\S]*?guard\([\s\S]*?u && \["Manager", "Agent"\]\.includes\(u.role\)[\s\S]*?r.firm=\$\{u.firm\} AND r.id=\$\{item\}/);
+      return /await access\((?:db|prisma), item/.test(body);
+    }
+    if (rel === 'app/contact-center/number-actions.ts') {
+      assert.match(namedBody(rel,'manager'), /await identity\(db\);[\s\S]*?!u[\s\S]*?u.role !== "Manager"[\s\S]*?throw Error\(\)/);
+      return /await manager\(prisma\)/.test(body);
+    }
+    if (name === 'registerTestPhone' && rel === 'app/contact-center/voice-actions.ts') {
+      assert.match(namedBody('app/contact-center/voice-access.ts','voiceAccess'), /!user[\s\S]*?user.firm !== env.LOOP_CENTER_VOICE_PILOT_FIRM[\s\S]*?return null;/);
+      return /const user = await identity\(prisma\);\s*return voiceAccess\(user,/.test(body);
+    }
+    assert.match(source(rel), /import \{[^}]*\bidentity\b[^}]*\} from "\.\/server"/);
+    return /await identity\((?:prisma|db)\);[\s\S]*?(?:if \(!auth\) return null|check\(first, "Sign in again."\)|check\(a\?\.role === "Manager"|if \(\s*!u[\s\S]*?throw Error\(\)|if \(!user\) return null|if \(!u \|\| !voiceAccess\(u,)/.test(body);
   }
 
   const actions = SOURCES.filter(({ src }) => /^['"]use server['"]/m.test(src));
@@ -193,7 +265,7 @@ describe('Every server action authenticates, except the reviewed sign-in flows',
         const calls = new Set([...body.matchAll(/\b(\w+)\(/g)].map((c) => c[1]!));
         const guarded = BASE_GUARD.test(body)
           || [...calls].some((c) => helperGuards.has(c) || (localGuards.has(c) && c !== name));
-        if (!guarded) unguarded.push(`${rel}::${name}`);
+        if (!guarded && !scopedLegacyGuard(rel, name, body)) unguarded.push(`${rel}::${name}`);
       }
     }
     assert.deepEqual(unguarded, []);
@@ -211,7 +283,7 @@ describe('Every API route authenticates, except static public endpoints', () => 
   // any production runtime before reading the token.
   // handleMetaDeletion verifies Meta HMAC before its only data-layer operation; meta-security tests pin forged/stale rejection.
   const AUTH = /handleMetaDeletion\(|verifyMetaDeletionReceipt\(|getSession\(|getSessionBinding\(|\bcan\(|requireCrmContext\(|requirePermission\(|authenticateService\(|verifyWebhook|verifyWorkerRequest|timingSafeEqual|LOOP_EVENT_SECRET|authenticateBrainWorkerRequest\(|apiCaller\(|verifyLocalMediaToken\(/;
-  const PUBLIC_ROUTES = new Set(['health/route.ts', 'sdk/config/route.ts', 'sdk/emg-loop/route.ts']);
+  const PUBLIC_ROUTES = new Set(['health/route.ts', 'sdk/config/route.ts', 'sdk/emg-loop/route.ts', 'connector/metadata/authorization/route.ts', 'connector/metadata/resource/route.ts']);
   const DB_ACCESS = /repositories\.|prisma\.|crmRepos|\.findMany\(|\.findFirst\(|\.create\(/;
 
   const routes = walk(join(SRC, 'app', 'api')).filter((p) => p.endsWith('route.ts'));
@@ -233,6 +305,21 @@ describe('Every API route authenticates, except static public endpoints', () => 
         assert.match(callback, /await businessPrincipal\(\)/);
         assert.match(callback, /if \(p\) outcome = await businessService/);
         effective += readFileSync(join(SRC, 'tiktok-business/runtime.ts'), 'utf8');
+      }
+      // The connector uses an independent OAuth grant, not the browser session.
+      // Pin the exact authentication order rather than exempting the connector prefix.
+      if (rel === 'connector/mcp/route.ts') {
+        const body = code(src);
+        assert.match(body, /if\(!bearer\|\|!TOKEN_SHAPE\.test\(bearer\)\) return unauthorized\(\);[\s\S]*?await connectorAuth\.authenticate\(bearer,config,config\.allowedUsers\);[\s\S]*?if\(!principal\) return unauthorized\(\);[\s\S]*?createLoopMcp\(config,bearer\)/);
+        continue;
+      }
+      if (rel === 'connector/token/route.ts') {
+        const body = code(src);
+        assert.match(body, /uniqueParam\(p, 'client_id'\) !== config\.clientId[\s\S]*?return error\('invalid_client', 401\)/);
+        assert.match(body, /!PKCE_VERIFIER\.test\(verifier\)[\s\S]*?return error\('invalid_grant'\);[\s\S]*?await connectorAuth\.exchange\(/);
+        assert.match(body, /!TOKEN_SHAPE\.test\(token\)[\s\S]*?return error\('invalid_grant'\);[\s\S]*?await connectorAuth\.refresh\(/);
+        assert.doesNotMatch(body, DB_ACCESS, 'token route must delegate to the scoped credential repository');
+        continue;
       }
       assert.match(effective, AUTH, `${rel} has no authentication`);
     }

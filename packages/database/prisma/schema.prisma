@@ -199,6 +199,7 @@ enum IntegrationEventStatus {
 // ---------------------------------------------------------------------------
 
 model Organization {
+  loopConnectorGrants LoopConnectorGrant[]
   meetingCaptures MeetingCapture[]
   qualificationIntakes QualificationIntake[]
   creatorBanks CreatorPayoutBank[]
@@ -430,6 +431,7 @@ model Role {
 }
 
 model User {
+  loopConnectorGrants LoopConnectorGrant[]
   meetingCaptures MeetingCapture[]
   id             String     @id @default(cuid())
   organizationId String
@@ -8991,4 +8993,63 @@ model OwnedMediaChangeProposal {
   @@index([organizationId, webPropertyId, createdAt])
   @@index([reviewId])
   @@map("owned_media_change_proposals")
+}
+
+// Delegated ChatGPT credentials; never browser sessions or shared owner passwords.
+model LoopConnectorGrant {
+  id String @id @default(cuid())
+  organizationId String
+  userId String
+  clientId String
+  resource String
+  redirectUri String
+  codeHash String? @unique
+  challenge String?
+  codeExpiresAt DateTime
+  accessHash String? @unique
+  accessExpiresAt DateTime?
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime @default(now())
+  lastUsedAt DateTime?
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshTokens LoopConnectorRefreshToken[]
+  approvals LoopConnectorApproval[]
+  @@index([organizationId, userId])
+  @@map("loop_connector_grants")
+}
+
+model LoopConnectorRefreshToken {
+  hash String @id
+  grantId String
+  usedAt DateTime?
+  grant LoopConnectorGrant @relation(fields: [grantId], references: [id], onDelete: Cascade)
+  @@index([grantId])
+  @@map("loop_connector_refresh_tokens")
+}
+
+model LoopConnectorApproval {
+  id String @id @default(cuid())
+  grantId String
+  operation String
+  argumentHash String
+  summary String
+  expiresAt DateTime
+  approvedAt DateTime?
+  usedAt DateTime?
+  createdAt DateTime @default(now())
+  grant LoopConnectorGrant @relation(fields: [grantId], references: [id], onDelete: Cascade)
+  @@index([grantId])
+  @@map("loop_connector_approvals")
+}
+
+// Shared, bounded fixed-window throttles for the private connector.
+model LoopConnectorThrottle {
+  key String
+  windowStart DateTime
+  count Int @default(1)
+  @@id([key, windowStart])
+  @@index([windowStart])
+  @@map("loop_connector_throttles")
 }

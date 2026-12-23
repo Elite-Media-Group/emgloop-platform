@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {credentials,digestToken,matchesPin,sealDocument,unsealDocument,returnKey,validToken,boundedBytes} from "../src/app/contact-center/document-return-policy.ts";
+import {credentials,digestToken,matchesPin,sealDocument,unsealDocument,returnKey,validToken,boundedBytes} from "../src/app/contact-center/document-return-policy";
 const key=returnKey("11".repeat(32));
 test("capability token and separate PIN are independently verified; wrong key rejected",()=>{
   const c=credentials(key);
@@ -15,7 +15,7 @@ test("authenticated encryption binds ciphertext to exact record and request",()=
   assert.notDeepEqual(c,b);assert.deepEqual(unsealDocument(c,key,"firm","contact","request"),b);
   assert.throws(()=>unsealDocument(c,key,"other","contact","request"));
   assert.throws(()=>unsealDocument(c,key,"firm","other","request"));
-  c[c.length-1]^=1;
+  c[c.length-1]=c[c.length-1]!^1;
   assert.throws(()=>unsealDocument(c,key,"firm","contact","request"));
 });
 test("bounds body even with no content length",async()=>{

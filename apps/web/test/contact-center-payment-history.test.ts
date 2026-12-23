@@ -11,6 +11,6 @@ test("only actual unambiguous invoice allocations, with correct customer and no 
 });
 test("credit-linked or multi-transaction lines are never interpreted as invoice cash receipts",()=>{
   const p=payment("ambiguous","cust-a",[line("invoice-a",25)]);
-  p.Line[0].LinkedTxn.push({TxnId:"credit-memo",TxnType:"CreditMemo"});
+  p.Line[0]!.LinkedTxn.push({TxnId:"credit-memo",TxnType:"CreditMemo"});
   assert.deepEqual(invoicePayments([p],[invoice("invoice-a","cust-a")]),[]);
 });
