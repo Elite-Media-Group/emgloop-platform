@@ -77,18 +77,33 @@ async function api(env,c,uid,op){
  if(!response.ok)throw fail();
  return response.json();
 }
-function html(connected,notice=''){
- return new Response('<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>EMG Loop Connect</title><style>body{font:16px system-ui;max-width:480px;margin:64px auto;padding:24px;color:#182234}h1{font-size:32px}button{padding:12px 20px;background:#192b47;color:white;border:none;border-radius:8px;font:inherit}a{color:#284a78}</style><h1>EMG Loop Connect</h1><p>Private, aggregate-only EMG Loop access.</p><p>'+ (connected?'Authorization saved. Use the plugin to verify the connection.':'Connect your own EMG Loop owner account.')+'</p><p>'+notice+'</p><form method="post" action="/loop/start"><button>'+(connected?'Reconnect':'Authorize EMG Loop')+'</button></form><p><a href="'+ISSUER+'/app/connections/chatgpt">Manage and revoke grants in EMG Loop</a></p></html>',{headers:{...headers,'Content-Type':'text/html;charset=utf-8','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"}});
+async function html(env,c,uid,connected,notice=''){
+ const csrf=await seal(env,uid,'start-form',{nonce:random(),expires:Date.now()+300000});
+ return new Response('<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>EMG Loop Connect</title><style>body{font:16px system-ui;max-width:480px;margin:64px auto;padding:24px;color:#182234}h1{font-size:32px}button{padding:12px 20px;background:#192b47;color:white;border:none;border-radius:8px;font:inherit}a{color:#284a78}</style><h1>EMG Loop Connect</h1><p>Private, aggregate-only EMG Loop access.</p><p>'+ (connected?'Authorization saved. Use the plugin to verify the connection.':'Connect your own EMG Loop owner account.')+'</p><p>'+notice+'</p><form method="post" action="'+c.origin+'/loop/start"><input type="hidden" name="csrf" value="'+csrf+'"><button>'+(connected?'Reconnect':'Authorize EMG Loop')+'</button></form><p><a href="'+ISSUER+'/app/connections/chatgpt">Manage and revoke grants in EMG Loop</a></p></html>',{headers:{...headers,'Content-Type':'text/html;charset=utf-8','Referrer-Policy':'strict-origin','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; form-action 'self' "+ISSUER+"; base-uri 'none'; frame-ancestors 'none'"}});
 }
 export default {async fetch(req,env){
  const url=new URL(req.url),uid=req.headers.get('oai-authenticated-user-id');
  if(!uid)return json({error:'Authentication required'},401);
  try{
   const c=cfg(env);
-  if(url.origin!==c.origin)return json({error:'Invalid origin'},403);
-  if(url.pathname==='/'&&req.method==='GET'){const r=await row(env,uid);return html(!!r?.tokens);}
+  // Sites dispatch authenticates the caller and routes this private Worker. The
+  // forwarded request URL may use an internal origin; never use it as an OAuth
+  // redirect origin or browser-CSRF authority. All redirects remain pinned.
+  if(url.pathname==='/'&&req.method==='GET'){const r=await row(env,uid);return html(env,c,uid,!!r?.tokens);}
   if(url.pathname==='/loop/start'&&req.method==='POST'){
-   if(req.headers.get('origin')!==c.origin)return json({error:'Invalid origin'},403);
+   const origin=req.headers.get('origin');
+   if(origin&&origin!=='null'&&origin!==c.origin)return json({error:'Invalid origin'},403);
+   // Encrypted, short-lived token bound to the authenticated Site user is
+   // required even for same-origin requests. Missing/null browser Origin
+   // is supported only with this proof, not by wildcarding trusted origins.
+   if(!/^application\/x-www-form-urlencoded(?:;|$)/i.test(req.headers.get('content-type')||''))return json({error:'Invalid form'},403);
+   const reader=req.body?.getReader();if(!reader)return json({error:'Invalid form'},403);
+   let body='',size=0;const decoder=new TextDecoder();
+   for(;;){const n=await reader.read();if(n.done)break;size+=n.value.length;if(size>2048){await reader.cancel();return json({error:'Invalid form'},403);}body+=decoder.decode(n.value,{stream:true});}body+=decoder.decode();
+   const form=new URLSearchParams(body),csrf=form.get('csrf');
+   if(form.getAll('csrf').length!==1||!csrf||!/^[-_A-Za-z0-9]+\.[-_A-Za-z0-9]+$/.test(csrf))return json({error:'Invalid form'},403);
+   try{const proof=await open(env,uid,'start-form',csrf);if(!shape(proof.nonce)||!(proof.expires>Date.now()))throw fail();}
+   catch{return json({error:'Invalid or expired form. Reopen the portal.'},403);}
    const state=random(),verifier=random();
    const pending=await seal(env,uid,'pending',{state,verifier,expires:Date.now()+300000});
    await env.DB.prepare('INSERT INTO loop_vault(user_id,pending) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET pending=excluded.pending').bind(uid,pending).run();
@@ -97,12 +112,12 @@ export default {async fetch(req,env){
   }
   if(url.pathname==='/loop/callback'&&req.method==='GET'){
    const rec=await row(env,uid);
-   if(!rec?.pending)return html(false,'Connection request expired.');
+   if(!rec?.pending)return html(env,c,uid,false,'Connection request expired.');
    const p=await open(env,uid,'pending',rec.pending);
    if(url.searchParams.getAll('state').length!==1||url.searchParams.get('state')!==p.state||p.expires<Date.now()||url.searchParams.get('iss')!==ISSUER)return json({error:'Invalid callback'},400);
    const consumed=await env.DB.prepare('UPDATE loop_vault SET pending=NULL WHERE user_id=? AND pending=?').bind(uid,rec.pending).run();
    if(consumed.meta.changes!==1)throw fail();
-   if(url.searchParams.has('error'))return html(!!rec.tokens,'Authorization cancelled.');
+   if(url.searchParams.has('error'))return html(env,c,uid,!!rec.tokens,'Authorization cancelled.');
    const code=url.searchParams.get('code');
    if(url.searchParams.getAll('code').length!==1||!shape(code))throw fail();
    const t=await exchange(c,{grant_type:'authorization_code',code,code_verifier:p.verifier,redirect_uri:c.redirect});
