@@ -40,6 +40,11 @@ on:
         description: 'Type exactly: migrate loop-connections-production'
         required: true
         type: string
+      recover_google_analytics_history:
+        description: 'One-time recovery: reconcile the failed Dec 14 GA4 migration already superseded by Dec 15 Search Console'
+        required: false
+        type: boolean
+        default: false
 
 # Do NOT add push:, pull_request:, schedule: or workflow_call: triggers here.
 
@@ -173,6 +178,53 @@ jobs:
       - name: Migration status before
         continue-on-error: true
         run: npx --yes prisma@5.22.0 migrate status --schema packages/database/prisma/schema.prisma
+
+      # Opt-in, narrow recovery for the observed out-of-order production history (2026-12-23).
+      # The Dec 15 migration already installed both validated CHECKs, including Search Console.
+      # Applying the Dec 14 SQL would narrow them and reject existing Search Console states.
+      # Never delete states, weaken constraints, or modify an existing migration file.
+      - name: Reconcile superseded Google Analytics migration
+        if: ${{ inputs.recover_google_analytics_history }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          schema=packages/database/prisma/schema.prisma
+          old=20261214202500_google_analytics_oauth_states
+          newer=20261215000000_google_search_console_oauth_states
+          # Pin the exact files whose effects and production ledger were reviewed.
+          printf '%s  %s\n' \
+            8df9f22f52b5ee041b6e19dae474778291df84faf28be04d3e320fc2f4e2a772 "packages/database/prisma/migrations/$old/migration.sql" \
+            c892a19c1d0b8d50dc4ec460fae9ae6fcc354f4520d9210b5809cce26286d10f "packages/database/prisma/migrations/$newer/migration.sql" | sha256sum --check
+          # Read-only assertion: exact migration history and both validated constraint definitions
+          # as observed on the production Postgres 18 database. Any drift refuses recovery.
+          npx --yes prisma@5.22.0 db execute --schema "$schema" --stdin <<'SQL'
+          DO $guard$
+          BEGIN
+            IF (SELECT count(*) FROM public._prisma_migrations
+                WHERE migration_name = '20261214202500_google_analytics_oauth_states'
+                AND checksum = '8df9f22f52b5ee041b6e19dae474778291df84faf28be04d3e320fc2f4e2a772'
+                AND finished_at IS NULL AND rolled_back_at IS NULL AND applied_steps_count = 0) <> 1
+              OR EXISTS (SELECT 1 FROM public._prisma_migrations
+                WHERE migration_name = '20261214202500_google_analytics_oauth_states'
+                AND finished_at IS NOT NULL AND rolled_back_at IS NULL)
+              OR (SELECT count(*) FROM public._prisma_migrations
+                WHERE migration_name = '20261215000000_google_search_console_oauth_states'
+                AND checksum = 'c892a19c1d0b8d50dc4ec460fae9ae6fcc354f4520d9210b5809cce26286d10f'
+                AND finished_at IS NOT NULL AND rolled_back_at IS NULL) <> 1
+              OR (SELECT count(*) FROM pg_catalog.pg_constraint
+                WHERE conrelid = 'public.google_oauth_states'::regclass AND convalidated
+                AND ((conname = 'google_oauth_states_capabilities_check'
+                  AND md5(pg_get_constraintdef(oid)) = '1ed28ccb61e8451cbacb6bd8b99f9c64')
+                  OR (conname = 'google_oauth_states_shape_check'
+                  AND md5(pg_get_constraintdef(oid)) = 'd88f6eb0b6452aeba0993e5fd6e1fb56'))) <> 2
+            THEN
+              RAISE EXCEPTION 'Recovery refused: migration ledger or validated constraints differ from reviewed state';
+            END IF;
+          END
+          $guard$;
+          SQL
+          # Prisma reconciles its own ledger; the already-superseded DDL is never executed.
+          npx --yes prisma@5.22.0 migrate resolve --applied "$old" --schema "$schema"
 
       - name: Deploy pending migrations (production)
         run: npx --yes prisma@5.22.0 migrate deploy --schema packages/database/prisma/schema.prisma
