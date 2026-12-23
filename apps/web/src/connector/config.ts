@@ -19,11 +19,11 @@ type ParamSource = { get(name: string): string | null; getAll(name: string): str
 export function uniqueParam(p: ParamSource, key: string) {
   const list = p.getAll(key); return list.length === 1 ? list[0] ?? null : null;
 }
-export function parseAuthorization(p: ParamSource, config: ConnectConfig) {
+export function parseAuthorization(p: ParamSource, config: ConnectConfig, expectedRedirect = REDIRECT_URI) {
   const clientId = uniqueParam(p, 'client_id'), redirectUri = uniqueParam(p, 'redirect_uri'),
     resource = uniqueParam(p, 'resource'), state = uniqueParam(p, 'state'),
     challenge = uniqueParam(p, 'code_challenge'), scope = uniqueParam(p, 'scope');
-  if (clientId !== config.clientId || redirectUri !== REDIRECT_URI || resource !== config.resource ||
+  if (clientId !== config.clientId || redirectUri !== expectedRedirect || resource !== config.resource ||
       uniqueParam(p, 'response_type') !== 'code' || uniqueParam(p, 'code_challenge_method') !== 'S256' ||
       !state || state.length > 512 || !challenge || !TOKEN_SHAPE.test(challenge) ||
       scope !== CONNECT_SCOPE) return null;

@@ -1,12 +1,13 @@
-import { connectConfig, CONNECT_SCOPE, PKCE_VERIFIER, REDIRECT_URI, TOKEN_SHAPE, uniqueParam } from '../../../../connector/config';
+import { CONNECT_SCOPE, PKCE_VERIFIER, TOKEN_SHAPE, uniqueParam } from '../../../../connector/config';
+import { registeredClient, personalClients } from '../../../../connector/personal-config';
+import { connectConfig } from '../../../../connector/config';
 import { connectorAuth } from '../../../../connector/runtime';
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 const headers = { 'Cache-Control': 'no-store', Pragma: 'no-cache' };
 const error = (name: string, status = 400) => Response.json({ error: name }, { status, headers });
 export async function POST(request: Request) {
-  const config = connectConfig();
-  if (!config) return new Response(null, { status: 404, headers });
+  if (!connectConfig() && !personalClients().length) return new Response(null, { status: 404, headers });
   if (request.headers.get('authorization') || !request.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded')) return error('invalid_request');
   try {
     // Bound input before decoding to limit allocation on anonymous endpoint.
@@ -21,15 +22,16 @@ export async function POST(request: Request) {
       chunks.push(next.value);
     }
     const p = new URLSearchParams(Buffer.concat(chunks).toString('utf8'));
-    if (uniqueParam(p, 'client_id') !== config.clientId || p.has('client_secret')) return error('invalid_client', 401);
+    const config = registeredClient(uniqueParam(p, 'client_id'));
+    if (!config || p.has('client_secret')) return error('invalid_client', 401);
     const type = uniqueParam(p, 'grant_type');
     if ((type !== 'refresh_token' || p.has('resource')) && uniqueParam(p, 'resource') !== config.resource) return error('invalid_target');
     if (!await connectorAuth.takeThrottle('token:'+config.clientId,120)) return Response.json({error:'temporarily_unavailable'},{status:429,headers:{...headers,'Retry-After':'60'}});
     if (p.has('scope') && uniqueParam(p, 'scope') !== CONNECT_SCOPE) return error('invalid_scope');
     if (type === 'authorization_code') {
       const code = uniqueParam(p, 'code'), verifier = uniqueParam(p, 'code_verifier');
-      if (!code || !TOKEN_SHAPE.test(code) || !verifier || !PKCE_VERIFIER.test(verifier) || uniqueParam(p, 'redirect_uri') !== REDIRECT_URI) return error('invalid_grant');
-      const result = await connectorAuth.exchange({ ...config, redirectUri: REDIRECT_URI, code, verifier }, config.allowedUsers);
+      if (!code || !TOKEN_SHAPE.test(code) || !verifier || !PKCE_VERIFIER.test(verifier) || uniqueParam(p, 'redirect_uri') !== config.redirectUri) return error('invalid_grant');
+      const result = await connectorAuth.exchange({ ...config, redirectUri: config.redirectUri, code, verifier }, config.allowedUsers);
       return result ? Response.json(result, { headers }) : error('invalid_grant');
     }
     if (type === 'refresh_token') {

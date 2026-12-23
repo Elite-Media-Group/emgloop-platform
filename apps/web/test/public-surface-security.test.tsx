@@ -313,9 +313,14 @@ describe('Every API route authenticates, except static public endpoints', () => 
         assert.match(body, /if\(!bearer\|\|!TOKEN_SHAPE\.test\(bearer\)\) return unauthorized\(\);[\s\S]*?await connectorAuth\.authenticate\(bearer,config,config\.allowedUsers\);[\s\S]*?if\(!principal\) return unauthorized\(\);[\s\S]*?createLoopMcp\(config,bearer\)/);
         continue;
       }
+      if (rel === 'connector/personal/route.ts') {
+        const body = code(src);
+        assert.match(body, /await connectorAuth\.authenticate\(bearer,config,config\.allowedUsers\);[\s\S]*?if\(!principal\|\|principal\.systemRole!=='OWNER'\) return err\(401\);[\s\S]*?await repositories\.iam\.can\(/);
+        continue;
+      }
       if (rel === 'connector/token/route.ts') {
         const body = code(src);
-        assert.match(body, /uniqueParam\(p, 'client_id'\) !== config\.clientId[\s\S]*?return error\('invalid_client', 401\)/);
+        assert.match(body, /registeredClient\(uniqueParam\(p, 'client_id'\)\)[\s\S]*?return error\('invalid_client', 401\)/);
         assert.match(body, /!PKCE_VERIFIER\.test\(verifier\)[\s\S]*?return error\('invalid_grant'\);[\s\S]*?await connectorAuth\.exchange\(/);
         assert.match(body, /!TOKEN_SHAPE\.test\(token\)[\s\S]*?return error\('invalid_grant'\);[\s\S]*?await connectorAuth\.refresh\(/);
         assert.doesNotMatch(body, DB_ACCESS, 'token route must delegate to the scoped credential repository');
