@@ -4,7 +4,7 @@ import { logoutAction } from '../auth/actions';
 import { EmgLoopWordmark } from '../app/crm/_brand/Logos';
 import { SidebarIcon } from '../app/crm/_brand/SidebarIcon';
 import type { AuthSession } from '../auth/auth';
-import { LOOP_NAV, myWorkHref } from './config';
+import { LOOP_NAV, myWorkHref, type NavGroup } from './config';
 import { navFor } from './nav-access';
 import { resolveWorkspaceRole } from './role-router';
 import { AreaBar, ShellCrumb, ShellNav } from './ShellNav';
@@ -38,13 +38,15 @@ export default async function WorkspaceShell({
   children,
 }: {
   session: AuthSession;
-  children: React.ReactNode;
+  children: React.ReactNode | ((groups: readonly NavGroup[]) => React.ReactNode);
 }) {
   // What this person may open is decided here, once, on the server. Which of
   // those items is ACTIVE is decided in the browser (ShellNav, ShellCrumb): the
   // layouts that mount this shell persist across client navigation, so a value
   // computed here would freeze on the page that was hard-loaded.
   const groups = await navFor(session);
+  // A server child may consume the same permission-filtered nav (Home) without a second read.
+  const content = typeof children === 'function' ? children(groups) : children;
   const workHref = myWorkHref(groups);
   // The zone this page's dates were rendered in; TimeZoneSync corrects it to the
   // device's zone on first visit or after travel. Presentation only.
@@ -59,7 +61,7 @@ export default async function WorkspaceShell({
         <TimeZoneSync timeZone={time.timeZone} source={time.source} />
         <CreatorHeader name={session.name} roleLabel={session.roleLabel} groups={groups} workHref={workHref} />
         <main className="loop-main" id="loop-main" tabIndex={-1}>
-          {children}
+          {content}
         </main>
       </div>
     );
@@ -135,7 +137,7 @@ export default async function WorkspaceShell({
             ) : null}
           </header>
           <main className="loop-main" id="loop-main" tabIndex={-1}>
-            {children}
+            {content}
           </main>
           {/* Narrow screens only (CSS): the five operating areas, always in reach. */}
           <AreaBar groups={groups} />

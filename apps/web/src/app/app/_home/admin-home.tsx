@@ -43,40 +43,39 @@ import { TILE_PATHS, projectTiles } from './tiles';
 
 const AUDIT_PATH = '/crm/audit';
 
-export async function AdminHome({
-  session,
-  principal,
-  day,
-  dayFailed,
-  mail,
-  mailFailed,
-  needsYou,
-  groups,
-}: {
-  session: AuthSession;
-  principal: WorkPrincipal;
-  /** The navigation this person is offered (resolved by the page), so Home links only where the rail would. */
-  groups: readonly NavGroup[];
-  /** The viewer's own calendar and mailbox, read once by the page for Home and Mail alike. */
+/** Personal inputs remain scoped by the page's signed session, never the organization review. */
+export interface PersonalHomeReads {
   day: YourDayView | null;
   dayFailed: boolean;
   mail: MailDashboard | null;
   mailFailed: boolean;
-  /**
-   * The viewer's own "Needs you" items (content-triage), loaded by the page from the SAME
-   * employee-private loader and session principal the module Home uses. This Home only composes
-   * them for display; it neither loads nor widens them.
-   */
   needsYou: readonly NeedsYouItem[];
+}
+
+export async function AdminHome({
+  session,
+  principal,
+  readPersonal,
+  groups,
+}: {
+  session: AuthSession;
+  principal: WorkPrincipal;
+  /** The navigation this person is offered (resolved by the shell). */
+  groups: readonly NavGroup[];
+  /** The page-owned, session-scoped personal read; invoked exactly once after the guard. */
+  readPersonal: () => Promise<PersonalHomeReads>;
 }) {
   // The Owner/Admin/Manager home renders at /app, so it states its authority itself.
+  const started = performance.now();
   await requireWorkspace('ADMIN');
   const time = viewerTime();
-  const [homeResult, front, activity] = await Promise.all([
+  const [homeResult, front, activity, personal] = await Promise.all([
     settle(() => loadHome('assigned')),
-    loadFrontDoor({ session, principal, groups, time, needsYou, executive: true }),
+    loadFrontDoor({ session, principal, groups, time, executive: true }),
     loadOrganizationActivity(session),
+    readPersonal(),
   ]);
+  const { day, dayFailed, mail, mailFailed, needsYou } = personal;
   const home = homeResult.ok ? homeResult.value : null;
   const callgrid = front.callgrid?.ok ? front.callgrid.value : null;
   const reviewResult = await settle(() =>
@@ -145,6 +144,7 @@ export async function AdminHome({
   });
   const auditHref = navOffers(groups, AUDIT_PATH) ? AUDIT_PATH : null;
 
+  console.info('loop-performance', { route: 'home-executive', elapsedMs: Math.round(performance.now() - started) });
   const header = home?.workspace.header;
   return (
     <LoopPage label="Loop Home">

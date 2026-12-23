@@ -8,7 +8,7 @@ import { redirect } from 'next/navigation';
 import { loginAction } from '../../../auth/actions';
 import { postLoginDestination, safeNextPath } from '../../../auth/landing';
 import { getSession } from '../../../auth/auth';
-import { ensureCrmIdentity } from '../../../auth/bootstrap';
+import { prepareAuthentication } from '../../../auth/bootstrap';
 import { EmgLoopWordmark } from '../_brand/Logos';
 import { RequestAccessModal } from './RequestAccessModal';
 import { TimeZoneSync } from '../../../time/TimeZoneSync';
@@ -23,7 +23,7 @@ export default async function LoginPage({
 }: {
   searchParams: { error?: string; reset?: string; next?: string };
 }) {
-  await ensureCrmIdentity();
+  await prepareAuthentication();
   const session = await getSession();
   if (session) redirect(postLoginDestination(searchParams.next));
   const next = safeNextPath(searchParams.next);

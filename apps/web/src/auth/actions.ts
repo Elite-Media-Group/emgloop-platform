@@ -21,17 +21,20 @@ import {
   hashPassword,
   getSession,
 } from './auth';
-import { ensureCrmIdentity } from './bootstrap';
+import { ensureCrmIdentity, prepareAuthentication } from './bootstrap';
 import { sendPasswordResetEmail } from '../lib/email/email-service';
 import { loginPathFor, postInvitationDestination, postLoginDestination } from './landing';
 
 export async function loginAction(formData: FormData): Promise<void> {
-  await ensureCrmIdentity();
+  const start = performance.now();
+  await prepareAuthentication();
+  const prepared = performance.now();
   const email = String(formData.get('email') ?? '');
   const password = String(formData.get('password') ?? '');
   const remember = formData.get('remember') != null;
   const requestedNext = formData.get('next');
   const result = await login({ email, password, remember });
+  const authenticated = performance.now();
   if (!result.ok) {
     redirect(loginPathFor(requestedNext, { error: result.error ?? 'Login failed' }));
   }
@@ -46,6 +49,12 @@ export async function loginAction(formData: FormData): Promise<void> {
       entityId: session.userId,
     });
   }
+  console.info('loop-performance', {
+    route: 'sign-in', preparationMs: Math.round(prepared - start),
+    authenticationMs: Math.round(authenticated - prepared),
+    auditMs: Math.round(performance.now() - authenticated),
+    elapsedMs: Math.round(performance.now() - start),
+  });
   // Loop Home, unless a safe deep link was requested before signing in. The
   // destination enforces its own authorization on arrival.
   redirect(postLoginDestination(requestedNext));

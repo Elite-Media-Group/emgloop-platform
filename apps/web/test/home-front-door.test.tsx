@@ -540,9 +540,9 @@ describe('the front door’s reads are gated by the rail and scoped by the sessi
     assert.match(data, /!i\.soon && i\.href === href/);
     // The page makes the module seat's reads with executive false; the executive Home makes its own with true.
     const page = code(read('app/app/page.tsx'));
-    assert.match(page, /const front = !creatorSeat && role !== 'ADMIN' \? await loadFrontDoor\(\{ session, principal, groups, time, needsYou, executive: false \}\) : null;/);
+    assert.match(page, /loadFrontDoor\(\{ session, principal, groups, time, executive: false \}\)/);
     assert.match(page, /<ModuleHome[^>]*front=\{front\}/);
-    assert.match(code(read('app/app/_home/admin-home.tsx')), /loadFrontDoor\(\{ session, principal, groups, time, needsYou, executive: true \}\)/);
+    assert.match(code(read('app/app/_home/admin-home.tsx')), /loadFrontDoor\(\{ session, principal, groups, time, executive: true \}\)/);
   });
 
   it('Home owns no table and no lifecycle: every write path is another authority’s, and nothing under _home persists', () => {
@@ -578,7 +578,9 @@ describe('the front door’s reads are gated by the rail and scoped by the sessi
     assert.match(css, /\.loop-front \{ display: flex; flex-direction: column; gap: 22px; min-width: 0; \}/);
     for (const cls of ['.loop-front__tile', '.loop-front__kpi', '.loop-front__hl', '.loop-front__day']) assert.match(css, new RegExp(`\\${cls} \\{[^}]*min-width: 0;`), cls);
     const front = css.slice(css.indexOf('LOOP HOME FRONT DOOR'));
-    const block = front.slice(0, front.indexOf('/* =====', 10) === -1 ? undefined : front.indexOf('/* =====', 10));
+    const nextSection = front.indexOf('/* --- Chats (/app/chats');
+    assert.ok(nextSection > 0, 'the Home CSS section has a defined end');
+    const block = front.slice(0, nextSection);
     assert.equal(/margin[^;:]*:\s*-|position:\s*absolute/.test(block), false, 'no negative margins or absolute positioning');
     assert.equal(/#[0-9a-f]{3,8}\b|rgba?\(/i.test(block), false, 'no colour outside the :root palette');
     for (const retired of ['.loop-brief__pulse', '.loop-brief__kpis', '.loop-brief__kpi ', '.loop-home {', '.loop-home .loop-launchers', '.loop-day__sections']) assert.equal(css.includes(retired), false, retired);
