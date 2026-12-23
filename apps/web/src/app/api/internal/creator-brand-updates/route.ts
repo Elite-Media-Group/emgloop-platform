@@ -17,15 +17,15 @@ export async function POST(request: Request) {
     const synthesisTurn = Math.floor(Date.now() / 60_000) % 2 === 0;
     if (synthesisTurn) {
       const synthesis = await creatorRelationshipService().pass();
-      if (Object.keys(synthesis).length) return NextResponse.json({ ok: true, outcomes: { PUBLISHED: 0, ...synthesis } });
+      if (Object.keys(synthesis).length) return NextResponse.json({ ok: true, outcomes: synthesis });
     }
     const explicit = await creatorMailService().pass(1);
     if (Object.keys(explicit).length) return NextResponse.json({ ok: true, outcomes: explicit });
     const managed = await managedCreatorMailService().pass();
-    // The deployed host understands PUBLISHED but not capture-phase counters. Zero is an honest
-    // keep-going marker for metadata-only pages; no model output/publication is claimed by it.
+    // Return actual outcomes only. A legacy host may stop until its next scheduled tick;
+    // never manufacture a zero-valued continuation marker that triggers repeated scans.
     const outcomes = Object.keys(managed).length ? managed : await creatorRelationshipService().pass();
-    return NextResponse.json({ ok: true, outcomes: Object.keys(outcomes).length ? { PUBLISHED: 0, ...outcomes } : {} });
+    return NextResponse.json({ ok: true, outcomes });
   }
   catch { return NextResponse.json({ ok: false, failure: 'PASS_FAILED' }, { status: 503 }); }
 }
