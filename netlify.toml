@@ -9,7 +9,7 @@
 
 [build]
   # Install at the workspace root, then build just the web app and its deps.
-  command = "node scripts/creator-payout-context.mjs && npm run build -- --filter=@emgloop/web"
+  command = "node scripts/creator-payout-context.mjs && node scripts/bundle-netlify-jobs.mjs && npm run build -- --filter=@emgloop/web"
   # Next.js build output for the web app.
   publish = "apps/web/.next"
 
