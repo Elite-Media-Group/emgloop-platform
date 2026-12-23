@@ -11,7 +11,7 @@ export function personalClients(env: Record<string,string|undefined> = process.e
     if (origin.protocol !== 'https:' || origin.href !== origin.origin + '/') return [];
     const owners = new Set((env.LOOP_CONNECT_ALLOWED_USER_IDS ?? '').split(',').map(x=>x.trim()).filter(Boolean));
     const entries: unknown = JSON.parse(env.LOOP_PERSONAL_BRIDGE_CLIENTS ?? '[]');
-    if (!Array.isArray(entries) || entries.length !== 2) return [];
+    if (!Array.isArray(entries) || entries.length < 1 || entries.length > 2) return [];
     const ids = new Set<string>(), redirects = new Set<string>(), users = new Set<string>();
     const result: PersonalClient[] = [];
     for (const entry of entries) {
