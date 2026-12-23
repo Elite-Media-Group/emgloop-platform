@@ -1,5 +1,5 @@
 import { CONNECT_SCOPE, PKCE_VERIFIER, TOKEN_SHAPE, uniqueParam } from '../../../../connector/config';
-import { registeredClient, personalClients } from '../../../../connector/personal-config';
+import { registeredResourceClient, personalClients } from '../../../../connector/personal-config';
 import { connectConfig } from '../../../../connector/config';
 import { connectorAuth } from '../../../../connector/runtime';
 export const dynamic = 'force-dynamic';
@@ -22,7 +22,7 @@ export async function POST(request: Request) {
       chunks.push(next.value);
     }
     const p = new URLSearchParams(Buffer.concat(chunks).toString('utf8'));
-    const config = registeredClient(uniqueParam(p, 'client_id'));
+    const config = registeredResourceClient(uniqueParam(p, 'client_id'), uniqueParam(p, 'resource'));
     if (!config || p.has('client_secret')) return error('invalid_client', 401);
     const type = uniqueParam(p, 'grant_type');
     if ((type !== 'refresh_token' || p.has('resource')) && uniqueParam(p, 'resource') !== config.resource) return error('invalid_target');

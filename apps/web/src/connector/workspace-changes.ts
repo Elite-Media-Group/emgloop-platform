@@ -78,7 +78,10 @@ async function execute(p:ConnectionPrincipal,a:Change){
 }
 
 export function workspaceChanges(config:ConnectConfig,bearer:string){
-  const auth=()=>connectorAuth.authenticate(bearer,config,config.allowedUsers);
+  const auth=async()=>{
+    const p=await connectorAuth.authenticate(bearer,config,config.allowedUsers);
+    return config.resource.endsWith('/personal/operations')&&p?.systemRole!=='OWNER'?null:p;
+  };
   const operations=Object.keys(schemas).map(kind=>{
     // The discriminated validator produces the actual permission; this table is
     // closed and does not accept route names, SQL, arbitrary methods or resources.

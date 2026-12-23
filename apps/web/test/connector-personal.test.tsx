@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {personalClients,registeredClient} from '../src/connector/personal-config';
+import {personalClients,registeredClient,registeredResourceClient,expandedPersonalClients} from '../src/connector/personal-config';
 import {parseAuthorization} from '../src/connector/config';
 import {financialTotals,personalRequest,validWindow} from '../src/connector/personal-operations';
 const entries=[{clientId:'owner-a-client-1234567890',redirectUri:'https://a.example.test/loop/callback',userId:'owner-a'},{clientId:'owner-b-client-1234567890',redirectUri:'https://b.example.test/loop/callback',userId:'owner-b'}] as const;
@@ -27,4 +27,17 @@ test('only strict aggregate reads accepted, no extra fields or arbitrary operati
 test('financial projection does not forward raw records',()=>{
   const input={calls:4,monetized:2,converted:1,revenueCents:1200,callsWithRevenue:2,payoutCents:0,callsWithPayout:0,costCents:4,callsWithCost:4,rawRecord:'private'};
   const result=financialTotals(input);assert.equal(result.revenue.coverage,'PARTIAL');assert.equal(result.payouts.reportedCents,null);assert.equal('rawRecord' in result,false);
+});
+
+test('expanded resource is disabled by default and requires the exact registered owner client and new audience',()=>{
+ const legacy=registeredClient(entries[0].clientId,env)!;
+ const expanded=legacy.resource+'/operations';
+ assert.equal(registeredResourceClient(entries[0].clientId,expanded,env),null);
+ const e={...env,LOOP_PERSONAL_OPERATIONS_ENABLED:'true'};
+ assert.equal(expandedPersonalClients(e).length,2);
+ assert.equal(registeredResourceClient(entries[0].clientId,legacy.resource,e)?.resource,legacy.resource);
+ const x=registeredResourceClient(entries[0].clientId,expanded,e)!;
+ assert.equal(x.expanded,true);assert.deepEqual(x.allowedUsers,['owner-a']);
+ assert.equal(registeredResourceClient('stranger',expanded,e),null);
+ assert.equal(expandedPersonalClients({...e,LOOP_PERSONAL_BRIDGE_ENABLED:'false'}).length,0);
 });
