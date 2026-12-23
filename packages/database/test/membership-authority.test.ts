@@ -182,6 +182,26 @@ test('a session resolves only through an ACTIVE membership in the organization t
   assert.equal(await s.auth.resolveSession('tok-b'), null, 'a session naming another organization resolves to nothing');
 });
 
+test('a fresh authenticated session avoids a redundant last-used write, but each request still rejects revoked or inactive sessions', async () => {
+  const s = setup();
+  const u = await member(s, ORG_A, 'touch@x.io', 'MANAGER');
+  await session(s, ORG_A, u.id, 'tok-touch');
+  const row = s.fake.userSession.__rows.find((r: any) => r.tokenHash === 'tok-touch');
+  const original = new Date(Date.now() - 60_000);
+  row.lastUsedAt = original;
+  assert.ok(await s.auth.resolveSession('tok-touch'));
+  assert.equal(+row.lastUsedAt, +original, 'recent activity does not issue a redundant update');
+  row.lastUsedAt = new Date(Date.now() - 10 * 60_000);
+  assert.ok(await s.auth.resolveSession('tok-touch'));
+  const updated = s.fake.userSession.__rows.find((r: any) => r.tokenHash === 'tok-touch');
+  assert.ok(+updated.lastUsedAt > +original, 'stale activity is still recorded');
+  membershipOf(s.fake, u.id).status = 'DISABLED';
+  assert.equal(await s.auth.resolveSession('tok-touch'), null, 'recent activity never caches authorization');
+  membershipOf(s.fake, u.id).status = 'ACTIVE';
+  updated.revokedAt = new Date();
+  assert.equal(await s.auth.resolveSession('tok-touch'), null, 'recent activity never bypasses revocation');
+});
+
 test("a denial reveals nothing: another tenant's member and a stranger look identical", async () => {
   const s = setup();
   const b = await member(s, ORG_B, 'b@x.io', 'OWNER');

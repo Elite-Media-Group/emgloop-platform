@@ -94,7 +94,7 @@ describe('an OWNER sees their own "Needs you" items on the executive Home', () =
     assert.match(page, /const principal = \{ organizationId: session\.organizationId, userId: session\.userId \};/);
     assert.equal((page.match(/loadNeedsYou\(/g) ?? []).length, 1, 'read exactly once');
     assert.match(page, /const needsYou = needsYouResult\.ok \? needsYouResult\.value : \[\];/);
-    assert.match(page, /<AdminHome[^>]*needsYou=\{needsYou\}/, 'the executive Home receives the items');
+    assert.match(page, /<AdminHome[^>]*readPersonal=\{readPersonal\}/, 'the executive Home receives the items');
     assert.match(page, /<ModuleHome[^>]*needsYou=\{needsYou\}/, 'the module Home receives the same items');
     assert.equal(page.includes('<CreatorHome seat={creatorSeat} time={time} />'), true, 'the creator Home receives nothing of them');
   });
@@ -116,7 +116,7 @@ describe('an OWNER sees their own "Needs you" items on the executive Home', () =
     const front = code(read('../src/app/app/_home/front-door-data.ts'));
     assert.match(front, /loadChatsInput\(\{ session, principal, now: time\.now \}\)/);
     assert.equal(front.includes('loadNeedsYou'), false);
-    assert.match(home, /loadFrontDoor\(\{ session, principal, groups, time, needsYou, executive: true \}\)/);
+    assert.match(home, /loadFrontDoor\(\{ session, principal, groups, time, executive: true \}\)/);
   });
 
   it('the rows an OWNER receives render their items, source-labelled, minimized and without a fabricated link', () => {

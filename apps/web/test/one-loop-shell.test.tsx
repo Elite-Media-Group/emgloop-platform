@@ -32,6 +32,7 @@ import {
 import { resolveWorkspaceRole } from '../src/workspaces/role-router';
 import { runWorkspaceRoutingVerification } from '../src/workspaces/verification';
 import { AreaBar, ShellCrumb, ShellNav } from '../src/workspaces/ShellNav';
+import { WorkspaceLoading } from '../src/workspaces/WorkspaceLoading';
 import UnavailablePage from '../src/workspaces/UnavailablePage';
 import { ModuleHome } from '../src/app/app/_home/module-home';
 
@@ -618,7 +619,7 @@ describe('The active item and breadcrumb follow the page actually shown', () => 
 describe('Loop Home', () => {
   it('Owner/Admin/Manager get the operational overview; everyone else gets the areas they can open', () => {
     const app = code(read('app/app/page.tsx'));
-    assert.match(app, /role === 'ADMIN' \? \(\s*<AdminHome session=\{session\} principal=\{principal\} day=\{day\}[^>]*\/>\s*\) : \(\s*<ModuleHome\s+name=\{session\.name\}\s+userId=\{session\.userId\}\s+groups=\{groups\}/);
+    assert.match(app, /role === 'ADMIN' \? \(\s*<AdminHome session=\{session\} principal=\{principal\} readPersonal=\{readPersonal\} groups=\{groups\} \/>\s*\) : \(\s*<ModuleHomeContent session=\{session\} principal=\{principal\} groups=\{groups\}/);
     assert.equal(existsSync(join(APP, 'app', '_home', 'workspace-home.tsx')), false, 'the role-branded placeholder home is gone');
   });
 
@@ -721,5 +722,34 @@ describe('Intelligence status is one folded Intelligence item behind the Executi
     for (const role of ['EMPLOYEE', 'READ_ONLY', 'AI_EMPLOYEE', 'CREATOR'] as const) {
       assert.equal(navForRole(role).flatMap((g) => g.items).some((i) => i.href === '/app/admin/intelligence-status'), false, role);
     }
+  });
+});
+
+describe('Fast authenticated loading', () => {
+  it('renders an accessible, data-free state for Home and guarded workspaces', () => {
+    const html = render(<WorkspaceLoading label="Loading your Home…" />);
+    assert.match(html, /role="status"/);
+    assert.match(html, /aria-busy="true"/);
+    assert.match(html, /Loading your Home/);
+    assert.equal(/data-home-tile|data-home-kpi|href=|form action/.test(html), false);
+    for (const tree of ['admin', 'employee', 'client', 'business', 'creator', 'crm']) {
+      const loading = read(`app/app/${tree}/loading.tsx`);
+      assert.match(loading, /<WorkspaceLoading \/>/);
+    }
+  });
+  it('only begins the Home content underneath the authenticated shell; the shell reads navigation once', () => {
+    const app = code(read('app/app/page.tsx'));
+    assert.ok(app.indexOf('if (!session) redirect') < app.indexOf('<WorkspaceShell'));
+    assert.match(app, /<Suspense fallback=\{<WorkspaceLoading[^>]*\/>\}>\s*<HomeContent session=\{session\} groups=\{groups\}/);
+    assert.equal(app.includes('navFor('), false);
+    const shell = code(read('workspaces/WorkspaceShell.tsx'));
+    assert.equal((shell.match(/navFor\(session\)/g) ?? []).length, 1);
+    assert.match(shell, /children\(groups\)/);
+  });
+  it('keeps the personal and permitted organization reads concurrent, after executive role authority', () => {
+    const admin = code(read('app/app/_home/admin-home.tsx'));
+    assert.ok(admin.indexOf("await requireWorkspace('ADMIN')") < admin.indexOf('const [homeResult, front, activity, personal]'));
+    assert.match(admin, /Promise\.all\(\[\s*settle\(\(\) => loadHome\('assigned'\)\),\s*loadFrontDoor\([\s\S]*?loadOrganizationActivity\(session\),\s*readPersonal\(\),/);
+    assert.match(read('workspaces/ShellNav.tsx'), /prefetch=\{false\}/);
   });
 });

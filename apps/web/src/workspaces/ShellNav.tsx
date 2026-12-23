@@ -163,7 +163,7 @@ function NavLink({ item, active }: { item: NavItem; active: string | null }) {
       {content}
     </span>
   ) : (
-    <Link className={className} href={item.href} aria-current={isActive ? 'page' : undefined}>
+    <Link prefetch={false} className={className} href={item.href} aria-current={isActive ? 'page' : undefined}>
       {content}
     </Link>
   );
@@ -275,6 +275,7 @@ export function AreaBar({ groups }: { groups: readonly NavGroup[] }) {
             key={entry.area}
             className={'loop-areabar__link' + (isActive ? ' is-active' : '')}
             href={entry.href}
+            prefetch={false}
             aria-current={isActive ? 'true' : undefined}
           >
             <span className="loop-areabar__ico" aria-hidden="true">

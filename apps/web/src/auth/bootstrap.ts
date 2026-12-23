@@ -82,6 +82,13 @@ async function ensureUser(args: {
   }
 }
 
+/** Existing accounts do not require demo provisioning to authenticate.
+ * Preserve explicit preview seed behavior; production login needs no org upsert.
+ */
+export async function prepareAuthentication(): Promise<void> {
+  if (demoSeedAllowed()) await ensureCrmIdentity();
+}
+
 /**
  * Ensure the demo org + seed identities exist. Safe to call on every login /
  * CRM load: it short-circuits after the first successful run per server

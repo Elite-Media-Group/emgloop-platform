@@ -756,7 +756,7 @@ describe('both Homes compose the same briefing from the page’s reads, and load
     assert.equal(page.split('loadMyQueueForHome(').length - 1, 1);
     assert.match(page, /<ModuleHome[^>]*queue=\{queue\}/);
     assert.equal(page.includes('loadWorkspaceHome') || page.includes('loadDashboard') || page.includes('loadEmployeeWork'), false, 'no admin loader and no wider employee read for Home');
-    assert.match(page, /<AdminHome[^>]*needsYou=\{needsYou\}/);
+    assert.match(page, /<AdminHome[^>]*readPersonal=\{readPersonal\}/);
     assert.match(page, /<ModuleHome[^>]*needsYou=\{needsYou\}/);
     assert.match(page, /<CreatorHome seat=\{creatorSeat\} time=\{time\} \/>/, 'the creator Home is untouched');
     assert.equal(page.includes('composeBriefing'), false, 'the page loads; the Homes compose');

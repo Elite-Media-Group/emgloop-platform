@@ -34,7 +34,6 @@ import { creatorDomain } from '../../../creator/creator-runtime';
 import { crmRepos } from '../../../crm/crm-data';
 import { loadChatsInput } from '../../../daily-loop/chats';
 import type { ChatsIntelligenceInput } from '../../../daily-loop/chats-intelligence';
-import type { NeedsYouItem } from '../../../daily-loop/needs-you';
 import type { NavGroup } from '../../../workspaces/config';
 import { loadCasesForHeadlines } from '../admin/headlines/headlines-data';
 import { loadCommandContextFor, type CommandContext } from '../admin/marketplace/command-data';
@@ -117,8 +116,6 @@ export async function loadFrontDoor(input: {
   readonly principal: WorkPrincipal;
   readonly groups: readonly NavGroup[];
   readonly time: TimeView;
-  /** The viewer's own "needs you" items, loaded once by the page with the session principal. */
-  readonly needsYou: readonly NeedsYouItem[];
   /** True only for the executive Home: the organization-wide reads are made for no other seat. */
   readonly executive: boolean;
 }): Promise<FrontDoorReads> {

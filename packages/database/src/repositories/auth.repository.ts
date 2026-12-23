@@ -11,7 +11,7 @@
 // this repository only reads/writes the stored values.
 
 import type { PrismaClient, SystemRole, User, UserSession } from '@prisma/client';
-import { membershipAuthority } from './membership.repository';
+import { resolveMembershipAuthority } from './membership.repository';
 
 export interface SessionWithUser {
   session: UserSession;
@@ -104,7 +104,7 @@ export class AuthRepository {
   }
 
   /** Resolve a session by token hash -> session + user, or null if missing,
-      revoked, or expired. Touches lastUsedAt on success. */
+      revoked, or expired. Refreshes the observational lastUsedAt at most once per five minutes. */
   async resolveSession(tokenHash: string): Promise<SessionWithUser | null> {
     const session = await this.prisma.userSession.findUnique({
       where: { tokenHash },
@@ -112,19 +112,28 @@ export class AuthRepository {
     if (!session) return null;
     if (session.revokedAt) return null;
     if (session.expiresAt && session.expiresAt.getTime() < Date.now()) return null;
-    const user = await this.prisma.user.findUnique({ where: { id: session.userId } });
+    const [user, membership] = await Promise.all([
+      this.prisma.user.findFirst({ where: { id: session.userId, organizationId: session.organizationId } }),
+      this.prisma.organizationMembership.findFirst({ where: { organizationId: session.organizationId, userId: session.userId } }),
+    ]);
     if (!user) return null;
     if (user.status === 'DISABLED') return null;
     // CRM P0.2c: a session is only as good as the membership behind it. The
     // organization is the one the signed session row names -- never a request
     // value -- and it must hold an ACTIVE membership for this user, or the session
     // resolves to nothing (fail closed; no reason is exposed).
-    const authority = await membershipAuthority(this.prisma, session.organizationId, user.id);
+    const authority = resolveMembershipAuthority({ organizationId: session.organizationId, user, membership, now: new Date() });
     if (!authority.granted) return null;
-    await this.prisma.userSession.update({
-      where: { id: session.id },
-      data: { lastUsedAt: new Date() },
-    });
+    // This timestamp is observational only: revocation, expiry, and membership
+    // are checked on EVERY request. Avoid writing the same session for every
+    // page, image, and RSC request during a single visit.
+    const now = new Date();
+    if (!session.lastUsedAt || +now - +session.lastUsedAt >= 5 * 60 * 1000) {
+      await this.prisma.userSession.update({
+        where: { id: session.id },
+        data: { lastUsedAt: now },
+      });
+    }
     return { session, user, systemRole: authority.systemRole };
   }
 
