@@ -313,6 +313,17 @@ describe('Every API route authenticates, except static public endpoints', () => 
         assert.match(body, /if\(!bearer\|\|!TOKEN_SHAPE\.test\(bearer\)\) return unauthorized\(\);[\s\S]*?await connectorAuth\.authenticate\(bearer,config,config\.allowedUsers\);[\s\S]*?if\(!principal\) return unauthorized\(\);[\s\S]*?createLoopMcp\(config,bearer\)/);
         continue;
       }
+      if (rel === 'connector/personal/communications/route.ts') {
+        // This single endpoint delegates to the audience-bound operations handler. Pin
+        // the entire wrapper (no DB reads or alternate code paths), then authenticate
+        // the shared implementation with the same assertions as the legacy endpoint.
+        assert.match(code(src), /^\s*import \{ POST as personalOperations \} from '\.\.\/operations\/route';\s*export const runtime='nodejs';\s*export const dynamic='force-dynamic';\s*export async function POST\(request:Request\)\{\s*if\(new URL\(request.url\).pathname!=='\/api\/connector\/personal\/communications'\)return new Response\(null,\{status:404\}\);\s*return personalOperations\(request\);\s*\}\s*$/);
+        const body = code(readFileSync(join(SRC, 'app/api/connector/personal/operations/route.ts'), 'utf8'));
+        assert.match(body, /communications\?communicationsPersonalClients\(\):expandedPersonalClients\(\)/);
+        assert.match(body, /await connectorAuth\.authenticate\(bearer,config,config\.allowedUsers\);[\s\S]*?if\(!principal\|\|principal\.systemRole!=='OWNER'\) return err\(401\);[\s\S]*?await repositories\.iam\.can\(/);
+        assert.match(body, /\(a\.operation==='chat_connections'\|\|a\.operation==='telegram_followups'\)\&\&!config\.communications\)return err\(403\)/);
+        continue;
+      }
       if (rel === 'connector/personal/route.ts' || rel === 'connector/personal/operations/route.ts') {
         const body = code(src);
         assert.match(body, /await connectorAuth\.authenticate\(bearer,config,config\.allowedUsers\);[\s\S]*?if\(!principal\|\|principal\.systemRole!=='OWNER'\) return err\(401\);[\s\S]*?await repositories\.iam\.can\(/);
