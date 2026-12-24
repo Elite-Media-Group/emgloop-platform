@@ -19,6 +19,8 @@ export const expandedRequest=z.discriminatedUnion('operation',[
  z.object({operation:z.literal('own_booking')}).strict(),
  z.object({operation:z.literal('own_meetings'),limit:pagination.limit}).strict(),
  z.object({operation:z.literal('own_accounting'),...pagination}).strict(),
+ z.object({operation:z.literal('chat_connections')}).strict(),
+ z.object({operation:z.literal('telegram_followups'),limit:z.number().int().min(1).max(25).default(10)}).strict(),
  z.object({operation:z.literal('prepare_change'),change:workspaceChange}).strict(),
  z.object({operation:z.literal('apply_change'),change:workspaceChange,approvalId:id}).strict(),
 ]);
