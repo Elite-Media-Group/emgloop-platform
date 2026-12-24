@@ -64,5 +64,5 @@ test('Telegram followups only expose projected, current business items',()=>{
  const digest=(key:string,relevance:string,status='CURRENT')=>({subjectRef:DERIVED_WORK_SUBJECT_PREFIXES.TELEGRAM+key,content:{relevance},status,expiresAt} as Pick<ChatsDigest,'status'|'expiresAt'|'content'|'subjectRef'>);
  const row=(key:string,provider='TELEGRAM')=>({id:'internal-secret',provider,title:key+' task',sourceLabel:'Telegram',category:null,counterparty:null,topic:null,nextStep:null,deadline:null,at:now,detectionCount:1,conversationKey:key,raw:'secret body'} as unknown as NeedsYouItem);
  const result=projectTelegramFollowups([digest('biz','BUSINESS'),digest('personal','NOT_BUSINESS'),digest('stale','BUSINESS','STALE')],[row('biz'),row('personal'),row('stale'),row('unknown'),row('biz','MICROSOFT_TEAMS')],now,10);
- assert.equal(result.items.length,1);assert.equal(result.items[0].title,'biz task');assert.doesNotMatch(JSON.stringify(result),/internal-secret|secret body|conversationKey|personal task|unknown task|stale task/);
+ assert.equal(result.items.length,1);assert.equal(result.items[0]?.title,'biz task');assert.doesNotMatch(JSON.stringify(result),/internal-secret|secret body|conversationKey|personal task|unknown task|stale task/);
 });
