@@ -23,5 +23,5 @@ jobs:
           node-version-file: '.nvmrc'
       - run: npm install --no-audit --no-fund
       - run: node --import tsx --test apps/web/test/connector-personal.test.tsx apps/web/test/connector-config.test.tsx apps/web/test/connector-operation-gateway.test.tsx packages/database/test/connector-auth.repository.test.ts apps/web/test/public-surface-security.test.tsx
-      - run: node --test integrations/emg-personal-site/worker.test.mjs
+      - run: node --test integrations/emg-personal-site/worker.test.mjs integrations/emg-personal-site/teams-companion/background.test.mjs
       - run: npm run -w @emgloop/web typecheck

@@ -2,6 +2,7 @@
 const ISSUER='https://app.emgloop.com';
 const RESOURCE=ISSUER+'/api/connector/personal';
 const EXPANDED=RESOURCE+'/operations';
+const COMMUNICATIONS=RESOURCE+'/communications';
 const TOKEN=ISSUER+'/api/connector/token';
 const scope='loop:operate';
 const enc=new TextEncoder(),dec=new TextDecoder();
@@ -40,14 +41,20 @@ const expandedTools=[
  ['loop_prepare_change','Prepare a CRM tag, work comment, workflow pause, or own booking publication change for manual approval inside Loop.',schema({change},['change']),'prepare_change'],
  ['loop_apply_change','Execute exactly the change approved by you inside Loop, using its single-use approval ID.',schema({change,approvalId:id},['change','approvalId']),'apply_change']
 ];
+const communicationsTools=[
+ ['loop_chat_connections','Read your own Teams and Telegram connection and freshness status. Teams ingestion is not yet available.',schema(),'chat_connections'],
+ ['loop_telegram_followups','Read your own Loop-derived, current Telegram business conversation follow-ups; no original messages.',schema({limit:{type:'integer',minimum:1,maximum:25}}),'telegram_followups']
+];
+const communicationsOnly=new Set(communicationsTools.map(t=>t[3]));
+const communicationsInventory=communicationsTools.map(([name,description,inputSchema])=>({name,description,inputSchema,annotations:{readOnlyHint:true,destructiveHint:false,openWorldHint:false}}));
 const expandedOnly=new Set(expandedTools.map(t=>t[3]));
 export const expandedInventory=expandedTools.map(([name,description,inputSchema,op])=>({name,description,inputSchema,annotations:{readOnlyHint:!['prepare_change','apply_change'].includes(op),destructiveHint:op==='apply_change',openWorldHint:op==='apply_change'}}));
 export const inventory=tools.map(([name,description,inputSchema])=>({name,description,inputSchema,annotations:{readOnlyHint:true,destructiveHint:false,openWorldHint:false}}));
 export function operation(name,args){
- const row=[...tools,...expandedTools].find(t=>t[0]===name);
+ const row=[...tools,...expandedTools,...communicationsTools].find(t=>t[0]===name);
  if(!row||!args||typeof args!=='object'||Array.isArray(args))throw fail();
  const keys=Object.keys(args).sort();
- if(expandedOnly.has(row[3])){if(keys.some(k=>!Object.hasOwn(row[2].properties,k)))throw fail();return {...args,operation:row[3]};}
+ if(expandedOnly.has(row[3])||communicationsOnly.has(row[3])){if(keys.some(k=>!Object.hasOwn(row[2].properties,k)))throw fail();return {...args,operation:row[3]};}
  if(row[3]==='marketplace_totals'){
   if(keys.join(',')!=='end,start'||typeof args.start!=='string'||typeof args.end!=='string'||!/^\d{4}-\d{2}-\d{2}T/.test(args.start)||!/^\d{4}-\d{2}-\d{2}T/.test(args.end)||!args.start.endsWith('Z')||!args.end.endsWith('Z')||!(Date.parse(args.end)>Date.parse(args.start))||Date.parse(args.end)-Date.parse(args.start)>31*86400000)throw fail();
   return {operation:row[3],start:args.start,end:args.end};
@@ -59,7 +66,7 @@ function cfg(env){
  if(!shape(env.LOOP_VAULT_KEY)||typeof env.LOOP_CLIENT_ID!=='string'||!/^[A-Za-z0-9_-]{24,128}$/.test(env.LOOP_CLIENT_ID)||!env.DB)throw fail();
  const u=new URL(env.LOOP_SITE_ORIGIN);
  if(u.protocol!=='https:'||u.origin!==env.LOOP_SITE_ORIGIN)throw fail();
- return {origin:u.origin,redirect:u.origin+'/loop/callback',client:env.LOOP_CLIENT_ID,resource:env.LOOP_PERSONAL_OPERATIONS==='true'?EXPANDED:RESOURCE,expanded:env.LOOP_PERSONAL_OPERATIONS==='true'};
+ return {origin:u.origin,redirect:u.origin+'/loop/callback',client:env.LOOP_CLIENT_ID,resource:env.LOOP_PERSONAL_OPERATIONS==='true'?(env.LOOP_PERSONAL_COMMUNICATIONS==='true'?COMMUNICATIONS:EXPANDED):RESOURCE,expanded:env.LOOP_PERSONAL_OPERATIONS==='true',communications:env.LOOP_PERSONAL_OPERATIONS==='true'&&env.LOOP_PERSONAL_COMMUNICATIONS==='true'};
 }
 async function key(env){return crypto.subtle.importKey('raw',un64(env.LOOP_VAULT_KEY),'AES-GCM',false,['encrypt','decrypt']);}
 async function seal(env,uid,purpose,data){
@@ -86,7 +93,7 @@ async function access(env,c,uid){
  if(!current?.tokens||current.lock_id)throw fail();
  const old=await open(env,uid,'tokens',current.tokens);
  const resource=old.resource??RESOURCE;
- if(resource!==RESOURCE&&!(c.expanded&&resource===EXPANDED))throw fail();
+ if(resource!==RESOURCE&&!(c.expanded&&resource===EXPANDED)&&!(c.communications&&resource===COMMUNICATIONS))throw fail();
  if(old.expires>Date.now()+30000)return {bearer:old.access,resource};
  // CAS lock; never automatically retry a potentially consumed refresh token.
  const lock=random();
@@ -101,7 +108,8 @@ async function access(env,c,uid){
 }
 async function api(env,c,uid,op){
  const {bearer,resource}=await access(env,c,uid);
- if(expandedOnly.has(op.operation)&&resource!==EXPANDED)throw fail();
+ if(communicationsOnly.has(op.operation)&&resource!==COMMUNICATIONS)throw fail();
+ if(expandedOnly.has(op.operation)&&resource!==EXPANDED&&resource!==COMMUNICATIONS)throw fail();
  const response=await fetch(resource,{method:'POST',headers:{Authorization:'Bearer '+bearer,'X-Loop-Client-Id':c.client,'Content-Type':'application/json'},body:JSON.stringify(op),redirect:'error'});
  if(!response.ok)throw fail();
  return response.json();
@@ -111,7 +119,7 @@ async function api(env,c,uid,op){
 // token; only HTTP status and pass/fail leave this function.
 export async function verifyOperations(env,c,uid){
  const {bearer,resource}=await access(env,c,uid);
- if(resource!==EXPANDED)throw fail();
+ if(resource!==EXPANDED&&resource!==COMMUNICATIONS)throw fail();
  const probe=async(name,args,expected=200)=>{
   try{
    const op=operation(name,args);
@@ -141,7 +149,7 @@ export async function verifyOperations(env,c,uid){
 }
 async function html(env,c,uid,connected,notice=''){
  const csrf=await seal(env,uid,'start-form',{nonce:random(),expires:Date.now()+300000});
- return new Response('<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>EMG Loop Connect</title><style>body{font:16px system-ui;max-width:480px;margin:64px auto;padding:24px;color:#182234}h1{font-size:32px}button{padding:12px 20px;background:#192b47;color:white;border:none;border-radius:8px;font:inherit}a{color:#284a78}</style><h1>EMG Loop Connect</h1><p>'+ (c.expanded?'Private EMG Loop business operations; changes require separate approval.':'Private, aggregate-only EMG Loop access.')+'</p><p>'+ (connected?'Authorization saved. Use the plugin to verify the connection.':'Connect your own EMG Loop owner account.')+'</p><p>'+notice+'</p><form method="post" action="'+c.origin+'/loop/start"><input type="hidden" name="csrf" value="'+csrf+'"><button>'+(c.expanded?'Authorize expanded EMG Loop access':connected?'Reconnect':'Authorize EMG Loop')+'</button></form><p><a href="'+ISSUER+'/app/connections/chatgpt">Manage and revoke grants in EMG Loop</a></p></html>',{headers:{...headers,'Content-Type':'text/html;charset=utf-8','Referrer-Policy':'strict-origin','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; form-action 'self' "+ISSUER+"; base-uri 'none'; frame-ancestors 'none'"}});
+ return new Response('<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>EMG Loop Connect</title><style>body{font:16px system-ui;max-width:480px;margin:64px auto;padding:24px;color:#182234}h1{font-size:32px}button{padding:12px 20px;background:#192b47;color:white;border:none;border-radius:8px;font:inherit}a{color:#284a78}</style><h1>EMG Loop Connect</h1><p>'+ (c.communications?'Private EMG Loop business operations and own Telegram follow-ups; no chat sending.':c.expanded?'Private EMG Loop business operations; changes require separate approval.':'Private, aggregate-only EMG Loop access.')+'</p><p>'+ (connected?'Authorization saved. Use the plugin to verify the connection.':'Connect your own EMG Loop owner account.')+'</p><p>'+notice+'</p><form method="post" action="'+c.origin+'/loop/start"><input type="hidden" name="csrf" value="'+csrf+'"><button>'+(c.communications?'Authorize business and communications access':c.expanded?'Authorize expanded EMG Loop access':connected?'Reconnect':'Authorize EMG Loop')+'</button></form><p><a href="'+ISSUER+'/app/connections/chatgpt">Manage and revoke grants in EMG Loop</a></p></html>',{headers:{...headers,'Content-Type':'text/html;charset=utf-8','Referrer-Policy':'strict-origin','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; form-action 'self' "+ISSUER+"; base-uri 'none'; frame-ancestors 'none'"}});
 }
 export default {async fetch(req,env){
  const url=new URL(req.url),uid=req.headers.get('oai-authenticated-user-id');
@@ -154,7 +162,7 @@ export default {async fetch(req,env){
    for(;;){const n=await reader.read();if(n.done)break;size+=n.value.length;if(size>8192){await reader.cancel();return json({error:'Too large'},413);}text+=decoder.decode(n.value,{stream:true});}text+=decoder.decode();
    const m=JSON.parse(text);const reply=result=>json({jsonrpc:'2.0',id:m.id??null,result});
    if(m.method==='server/discover')return reply({supportedVersions:['2026-07-28'],capabilities:{tools:{}}});
-   if(m.method==='tools/list')return reply({tools:[...inventory,...expandedInventory]});
+   if(m.method==='tools/list')return reply({tools:[...inventory,...expandedInventory,...communicationsInventory]});
    if(m.method==='tools/call'){
     try{const c=cfg(env);const op=operation(m.params?.name,m.params?.arguments??{});if(expandedOnly.has(op.operation)&&!c.expanded)throw fail();const result=await api(env,c,uid,op);
      if(op.operation==='connection_status'&&result.scope==='business-operations-v2'&&Number(env.LOOP_DIAGNOSTIC_UNTIL)>Date.now())result.verification=await verifyOperations(env,c,uid);
@@ -198,7 +206,7 @@ export default {async fetch(req,env){
    if(url.searchParams.has('error'))return html(env,c,uid,!!rec.tokens,'Authorization cancelled.');
    const code=url.searchParams.get('code');
    if(url.searchParams.getAll('code').length!==1||!shape(code))throw fail();
-   const resource=p.resource??RESOURCE;if(resource!==RESOURCE&&!(c.expanded&&resource===EXPANDED))throw fail();
+   const resource=p.resource??RESOURCE;if(resource!==RESOURCE&&!(c.expanded&&resource===EXPANDED)&&!(c.communications&&resource===COMMUNICATIONS))throw fail();
    const t=await exchange({...c,resource},{grant_type:'authorization_code',code,code_verifier:p.verifier,redirect_uri:c.redirect});
    await env.DB.prepare('UPDATE loop_vault SET tokens=?,lock_id=NULL WHERE user_id=?').bind(await seal(env,uid,'tokens',t),uid).run();
    return new Response(null,{status:303,headers:{...headers,Location:c.origin+'/'}});

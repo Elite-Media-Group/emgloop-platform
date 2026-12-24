@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "EMG Loop Teams Companion",
+  "version": "0.1.0",
+  "description": "Reopens your own Teams Free browser session at startup. No message, token, or cookie collection.",
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "https://teams.live.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "EMG Loop Teams Companion"
+  }
+}

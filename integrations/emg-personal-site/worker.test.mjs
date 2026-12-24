@@ -96,10 +96,10 @@ test('callback state is still required even through forwarded origin',async()=>{
  assert.ok(f.rows.get('owner')?.pending);
 });
 
-test('authenticated discovery lists all 18 tools regardless of runtime credentials',async()=>{
+test('authenticated discovery lists all 20 tools regardless of runtime credentials',async()=>{
  const request=(uid)=>worker.fetch(new Request(internal+'/mcp',{method:'POST',headers:{...(uid?{'oai-authenticated-user-id':uid}:{})},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/list'})}),{});
- const r=await request('owner');assert.equal(r.status,200);const j=await r.json();assert.equal(j.result.tools.length,18);
- assert.equal(new Set(j.result.tools.map(t=>t.name)).size,18);
+ const r=await request('owner');assert.equal(r.status,200);const j=await r.json();assert.equal(j.result.tools.length,20);
+ assert.equal(new Set(j.result.tools.map(t=>t.name)).size,20);
  assert.ok(j.result.tools.find(t=>t.name==='loop_apply_change').annotations.destructiveHint);
  assert.equal((await request(null)).status,401);
 });
@@ -124,4 +124,23 @@ test('live diagnostic maps 18 tools, only emits statuses, and checks negative wr
  };
  try{const r=await verifyOperations(env,{client:'client',expanded:true},uid);assert.equal(r.advertised,18);assert.equal(r.passed,18);assert.equal(new Set(calls).size,18);assert.doesNotMatch(JSON.stringify(r),/do-not-output|sample-work/);}
  finally{globalThis.fetch=old;}
+});
+
+test('communications tool parser has no user, organization or arbitrary chat selector',()=>{
+ assert.deepEqual(operation('loop_chat_connections',{}),{operation:'chat_connections'});
+ assert.deepEqual(operation('loop_telegram_followups',{limit:5}),{operation:'telegram_followups',limit:5});
+ for(const args of [{userId:'other'},{organizationId:'other'},{chatId:'other'},{provider:'MICROSOFT_TEAMS'}])assert.throws(()=>operation('loop_telegram_followups',args));
+});
+
+test('V2 tokens cannot invoke communications, V3 tokens preserve owner-scoped business reads',async()=>{
+ const uid='owner',keyBytes=Buffer.alloc(32,7),iv=Buffer.alloc(12,9),key=await crypto.subtle.importKey('raw',keyBytes,'AES-GCM',false,['encrypt']);
+ const resource2=issuer+'/api/connector/personal/operations',resource3=issuer+'/api/connector/personal/communications';
+ let tokens;async function grant(resource){const c=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:Buffer.from(uid+':tokens')},key,Buffer.from(JSON.stringify({access:'x'.repeat(43),refresh:'y'.repeat(43),expires:Date.now()+900000,resource})));tokens=iv.toString('base64url')+'.'+Buffer.from(c).toString('base64url');}
+ const env={LOOP_CLIENT_ID:'client_abcdefghijklmno1234567890',LOOP_SITE_ORIGIN:origin,LOOP_VAULT_KEY:keyBytes.toString('base64url'),LOOP_PERSONAL_OPERATIONS:'true',LOOP_PERSONAL_COMMUNICATIONS:'true',DB:{prepare(){return{bind(){return{first:async()=>({tokens,lock_id:null})}}}}}};
+ const call=async(name,who=uid)=>(await (await worker.fetch(new Request(origin+'/mcp',{method:'POST',headers:{'oai-authenticated-user-id':who},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:{}}})}),env)).json()).result;
+ const old=globalThis.fetch,calls=[];globalThis.fetch=async(url,opts)=>{calls.push([url,JSON.parse(opts.body).operation]);return Response.json({state:'AUTHORIZED'});};
+ try{await grant(resource2);assert.equal((await call('loop_telegram_followups')).isError,true);assert.equal(calls.length,0);
+ await grant(resource3);assert.equal((await call('loop_telegram_followups')).isError,undefined);assert.equal((await call('loop_team_count')).isError,undefined);assert.equal((await call('loop_chat_connections','other')).isError,true);
+ assert.deepEqual(calls,[[resource3,'telegram_followups'],[resource3,'team_counts']]);delete env.LOOP_PERSONAL_COMMUNICATIONS;assert.equal((await call('loop_telegram_followups')).isError,true);
+ }finally{globalThis.fetch=old;}
 });

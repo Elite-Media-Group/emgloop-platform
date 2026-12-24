@@ -116,6 +116,7 @@ export async function loadNeedsYou(
   // Chats v5: the Chats page also reads WAITING_ON_THEM (what others owe the person). Home's "Needs you"
   // keeps the default -- the person's own obligations only.
   lanes: readonly ('NEEDS_YOU' | 'WAITING_ON_THEM')[] = ['NEEDS_YOU'],
+  strict = false,
 ): Promise<NeedsYouItem[]> {
   try {
     const items = await new WorkItemRepository(db).items(principal, { state: 'OPEN', limit: 200 });
@@ -148,7 +149,8 @@ export async function loadNeedsYou(
     }
     out.sort((a, b) => b.at.getTime() - a.at.getTime());
     return out.slice(0, Math.max(1, limit));
-  } catch {
+  } catch (error) {
+    if (strict) throw error;
     return [];
   }
 }

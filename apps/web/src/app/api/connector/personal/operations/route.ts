@@ -1,5 +1,5 @@
 import { prisma,repositories,type Resource } from '@emgloop/database';
-import { expandedPersonalClients } from '../../../../../connector/personal-config';
+import { expandedPersonalClients,communicationsPersonalClients } from '../../../../../connector/personal-config';
 import { TOKEN_SHAPE } from '../../../../../connector/config';
 import { connectorAuth } from '../../../../../connector/runtime';
 import { expandedRequest } from '../../../../../connector/personal-expanded';
@@ -11,7 +11,8 @@ const headers={'Cache-Control':'no-store'};
 const err=(status:number)=>new Response(null,{status,headers});
 const paginate=<T>(rows:T[],page:number,limit:number)=>({total:rows.length,page,items:rows.slice((page-1)*limit,page*limit)});
 export async function POST(request:Request){
- const configs=expandedPersonalClients();if(!configs.length)return err(404);
+ const communications=new URL(request.url).pathname==='/api/connector/personal/communications';
+ const configs=communications?communicationsPersonalClients():expandedPersonalClients();if(!configs.length)return err(404);
  const config=configs.find(c=>c.clientId===request.headers.get('x-loop-client-id'));
  const bearer=/^Bearer ([A-Za-z0-9_-]+)$/i.exec(request.headers.get('authorization')??'')?.[1];
  if(!config||!bearer||!TOKEN_SHAPE.test(bearer))return err(401);
@@ -26,16 +27,25 @@ export async function POST(request:Request){
   let raw:unknown;try{raw=JSON.parse(Buffer.concat(chunks).toString('utf8'));}catch{return err(400);}
   const parsed=expandedRequest.safeParse(raw);if(!parsed.success)return err(400);const a=parsed.data;
   const p=principal,org=p.organizationId;
+  if((a.operation==='chat_connections'||a.operation==='telegram_followups')&&!config.communications)return err(403);
   if(a.operation==='prepare_change'||a.operation==='apply_change'){
    const changes=workspaceChanges(config,bearer);
    if(a.operation==='prepare_change'){const r=await changes.prepare(a.change);return r?Response.json(r,{headers}):err(403);}
    const r=await changes.apply(a.change,a.approvalId);return r.ok?Response.json(r.value,{headers}):err(403);
   }
-  const permissions:Record<typeof a.operation,Resource>={connection_status:'organizations',team_counts:'users',integration_counts:'integrations',marketplace_totals:'intelligence',team_roster:'users',crm_customers:'customers',integrations:'integrations',creators:'organizations',work_types:'work',my_work:'work',work_detail:'work',workflows:'workflows',contact_center:'intelligence',own_booking:'employeeIntelligence',own_meetings:'employeeIntelligence',own_accounting:'intelligence'};
+  const permissions:Record<typeof a.operation,Resource>={connection_status:'organizations',team_counts:'users',integration_counts:'integrations',marketplace_totals:'intelligence',team_roster:'users',crm_customers:'customers',integrations:'integrations',creators:'organizations',work_types:'work',my_work:'work',work_detail:'work',workflows:'workflows',contact_center:'intelligence',own_booking:'employeeIntelligence',own_meetings:'employeeIntelligence',own_accounting:'intelligence',chat_connections:'sourceConnections',telegram_followups:'employeeIntelligence'};
   if(!await repositories.iam.can({organizationId:org,userId:p.userId,resource:permissions[a.operation],action:'view'}))return err(403);
   let result:unknown;
   switch(a.operation){
-   case 'connection_status':result={state:'AUTHORIZED',role:'OWNER',scope:'business-operations-v2'};break;
+   case 'connection_status':result={state:'AUTHORIZED',role:'OWNER',scope:config.communications?'communications-v3':'business-operations-v2'};break;
+   case 'chat_connections':case 'telegram_followups':{
+    const {readCommunications}=await import('../../../../../connector/personal-communications');
+    const r=await readCommunications(p,a.operation==='telegram_followups'?a.limit:null);
+    if(!r)return err(403);
+    const current=await connectorAuth.authenticate(bearer,config,config.allowedUsers);
+    if(!current||current.connectionId!==p.connectionId||current.userId!==p.userId||current.organizationId!==p.organizationId||current.systemRole!=='OWNER')return err(401);
+    result=r;break;
+   }
    case 'team_counts':result={total:(await repositories.iam.listUsers(org)).length};break;
    case 'integration_counts':result={total:(await repositories.integrations.listConnections(org)).length};break;
    case 'marketplace_totals':if(!validWindow(a.start,a.end))return err(400);result={start:a.start,end:a.end,...financialTotals(await repositories.marketplaceCalls.aggregateHistoryWindow(org,new Date(a.start),new Date(a.end)))};break;

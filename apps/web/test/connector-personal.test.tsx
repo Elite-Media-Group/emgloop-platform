@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {personalClients,registeredClient,registeredResourceClient,expandedPersonalClients} from '../src/connector/personal-config';
+import {personalClients,registeredClient,registeredResourceClient,expandedPersonalClients,communicationsPersonalClients} from '../src/connector/personal-config';
 import {parseAuthorization} from '../src/connector/config';
 import {financialTotals,personalRequest,validWindow} from '../src/connector/personal-operations';
 const entries=[{clientId:'owner-a-client-1234567890',redirectUri:'https://a.example.test/loop/callback',userId:'owner-a'},{clientId:'owner-b-client-1234567890',redirectUri:'https://b.example.test/loop/callback',userId:'owner-b'}] as const;
@@ -40,4 +40,29 @@ test('expanded resource is disabled by default and requires the exact registered
  assert.equal(x.expanded,true);assert.deepEqual(x.allowedUsers,['owner-a']);
  assert.equal(registeredResourceClient('stranger',expanded,e),null);
  assert.equal(expandedPersonalClients({...e,LOOP_PERSONAL_BRIDGE_ENABLED:'false'}).length,0);
+});
+
+test('communications requires separate feature flag, exact audience and owner registration',()=>{
+ const e={...env,LOOP_PERSONAL_OPERATIONS_ENABLED:'true'};
+ const resource='https://loop.example.test/api/connector/personal/communications';
+ assert.equal(registeredResourceClient(entries[0].clientId,resource,e),null);
+ const enabled={...e,LOOP_PERSONAL_COMMUNICATIONS_ENABLED:'true'};
+ assert.equal(communicationsPersonalClients(enabled).length,2);
+ assert.deepEqual(registeredResourceClient(entries[0].clientId,resource,enabled)?.allowedUsers,['owner-a']);
+ assert.equal(registeredResourceClient(entries[0].clientId,resource,enabled)?.communications,true);
+ assert.equal(registeredResourceClient(entries[0].clientId,resource.replace('communications','operations'),enabled)?.communications,undefined);
+ assert.equal(registeredResourceClient('unknown',resource,enabled),null);
+ assert.equal(communicationsPersonalClients({...enabled,LOOP_PERSONAL_OPERATIONS_ENABLED:'false'}).length,0);
+});
+
+import {projectTelegramFollowups} from '../src/connector/personal-communications-projection';
+import {DERIVED_WORK_SUBJECT_PREFIXES} from '@emgloop/shared';
+import type {NeedsYouItem} from '../src/daily-loop/needs-you';
+import type {ChatsDigest} from '../src/daily-loop/chats-intelligence';
+test('Telegram followups only expose projected, current business items',()=>{
+ const now=new Date('2026-12-23T00:00:00Z'),expiresAt=new Date('2026-12-24T00:00:00Z');
+ const digest=(key:string,relevance:string,status='CURRENT')=>({subjectRef:DERIVED_WORK_SUBJECT_PREFIXES.TELEGRAM+key,content:{relevance},status,expiresAt} as Pick<ChatsDigest,'status'|'expiresAt'|'content'|'subjectRef'>);
+ const row=(key:string,provider='TELEGRAM')=>({id:'internal-secret',provider,title:key+' task',sourceLabel:'Telegram',category:null,counterparty:null,topic:null,nextStep:null,deadline:null,at:now,detectionCount:1,conversationKey:key,raw:'secret body'} as unknown as NeedsYouItem);
+ const result=projectTelegramFollowups([digest('biz','BUSINESS'),digest('personal','NOT_BUSINESS'),digest('stale','BUSINESS','STALE')],[row('biz'),row('personal'),row('stale'),row('unknown'),row('biz','MICROSOFT_TEAMS')],now,10);
+ assert.equal(result.items.length,1);assert.equal(result.items[0]?.title,'biz task');assert.doesNotMatch(JSON.stringify(result),/internal-secret|secret body|conversationKey|personal task|unknown task|stale task/);
 });
