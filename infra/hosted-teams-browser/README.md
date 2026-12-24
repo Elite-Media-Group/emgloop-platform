@@ -1,0 +1,33 @@
+# Hosted Microsoft Teams browser — owner-isolated evaluation
+
+## What this adds
+
+The Loop Chats and Connections screens can expose a private browser viewer for each separately registered Loop OWNER. The UI is off by default. It does not create a browser service, read desktop contents, record messages, transfer Microsoft credentials, impersonate another user, or enable unattended Teams access. Keep the feature disabled through the commissioning gates below.
+
+## Recommended evaluation
+
+Prefer a small dedicated cloud server with an HTML5 remote-desktop gateway (Apache Guacamole) and **two independently isolated persistent desktop environments**, one per owner. Guacamole is an interactive display and keyboard/mouse transport, not a Teams API. Start with one evaluation owner and dummy account/no business data. A separate host or VM per profile is preferable to a shared OS/browser account; the user-facing viewer must never allow arbitrary desktops, browser debugging, relaying to internal services, or credentials in URL. Use a provider-supported authenticated embed or custom viewer/tunnel per the official Guacamole JavaScript/Java APIs. If the standard viewer is not permitted in an iframe, do not remove vendor protection; build a supported custom viewer or use the secure top-level viewer. Kasm commercial licensing is a separate option; free Community licensing is for evaluation/personal/non-commercial use, not this production business deployment.
+
+Official references:
+- https://guacamole.apache.org/doc/gug/guacamole-docker.html
+- https://guacamole.apache.org/doc/gug/postgresql-auth.html
+- https://guacamole.apache.org/doc/gug/reverse-proxy.html
+- https://guacamole.apache.org/doc/gug/writing-you-own-guacamole-app.html
+- https://www.kasmweb.com/docs/latest/how_to/embed_kasm_in_iframe.html
+- https://www.kasmweb.com/docs/1.17.0/license.html
+- https://support.microsoft.com/en-us/teams/personal/files-search/export-or-delete-your-data-in-microsoft-teams-personal
+
+### Private loopback gateway evaluation (not production)
+
+This template packages Guacamole and its own PostgreSQL database; it deliberately does not expose VNC/RDP/guacd or a public viewer, and does not create remote desktops. No Docker runtime has been commissioned from this repository. Review current image security advisories, pin verified image digests, approve hosting cost, and run on a disposable approved host. Never reuse the EMG Loop production DB.
+
+1. In this directory, generate the official schema into ignored local `initdb.sql` before first boot: `docker run --rm guacamole/guacamole:1.6.0 /opt/guacamole/bin/initdb.sh --postgresql > initdb.sql`. Confirm it is a nonempty SQL file. Create a separate chmod-600 ignored environment file per owner, each with a unique random `GUAC_DB_PASSWORD` and distinct `GUAC_LOCAL_PORT` (e.g. 19081, 19082). No passwords in chat, source or deployment logs.
+2. Validate through `docker compose -p <owner-project> --env-file <private-env> -f compose.evaluate.yml config --quiet`. Run `up -d` only on the approved disposable host. Each project gets its own DB volume and networks. Independently change/disable the initial Guacamole administrator credentials through an SSH tunnel/local loopback **before** any public proxy exists; create a distinct least-privilege non-admin user with only their own connection. Add independently authorized, persistent, patched desktop VM/profile, secure private-network transport and standard Microsoft sign-in. Firewall the desktop listener to its assigned gateway only, and enforce gateway egress to the assigned desktop only; no general RDP/VNC/SSH target selector.
+3. Deploy a separately authenticated TLS viewer on a **different dedicated subdomain per owner**, e.g. a configured subdomain of `teams-browser.emgloop.com`. These are proposed DNS entries, not existing hosts. Each host must bind the authenticated browser user to exactly the owner's connection on every HTTP and WebSocket/tunnel request. Use approved SSO with MFA and server-side authorization, revocable viewer sessions, host-scoped Secure/HttpOnly cookies, encrypted disk/profile backups, idle expiration and audit metadata. No shared parent-domain session cookie, token in URL, public noVNC or browser debug port. Viewer outputs no chat logs, screenshots or session recordings to Loop. Do not enable clipboard/file transfer, microphone or camera during pilot.
+4. Verify a supported embedding method and configure viewer-side CSP `frame-ancestors https://app.emgloop.com` or equivalent supported single parent; keep unrelated frame protection intact. The Loop iframe is sandboxed and has explicit capability denial. Both standalone and embedded viewer access must independently authenticate; test browser cookies, iPhone touch/keyboard, suspend/reconnect, direct host attempts, replay/expiry/revocation and swapped owners. Stop if the vendor offers no supported embedded implementation.
+5. Only after tests and owner signoff configure Loop server environment: `LOOP_HOSTED_TEAMS_ENABLED=true`, existing `LOOP_CONNECT_ALLOWED_USER_IDS`, and `LOOP_HOSTED_TEAMS_VIEWERS` JSON array of one or two exact entries `{organizationId,userId,viewerUrl}` where viewerUrl is an HTTPS root at a unique `*.teams-browser.emgloop.com` origin, ending in slash. No credential in that JSON. The user/org are always the signed session. Feature off or a malformed configuration hides the entry and returns not found.
+6. Test navigation from Chats and Connections, then actual sign-in through the private viewer with each owner separately. Closing the viewer must not destroy a persistent remote profile; the provider may still invalidate the Microsoft session or require MFA. Disable `LOOP_HOSTED_TEAMS_ENABLED`, revoke viewer account and terminate its remote access on rollback. Destroy an allocated profile only after owner approval and retention review.
+
+## Separate Teams information-access gate
+
+A remote session is only for human interactive access. It does not grant ChatGPT access to Teams chat content. Teams Free personal accounts do not qualify for the Microsoft Graph chat API. Microsoft provides an authorized chat-history export workflow; the export is not realtime. Before any automatic synchronization, determine the permitted provider mechanism, obtain applicable consent for selected business conversations, isolate per owner, minimize derived data, and build/review a scoped ingestion contract, revocation and lifecycle tests. Do not automate scraping or call private endpoints to circumvent platform restrictions. Telegram V3 reads only Loop's existing authorized derived data. No cloud service, DNS change, purchase, viewer account, or live Microsoft session is provisioned by this PR.

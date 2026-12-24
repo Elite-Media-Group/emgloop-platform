@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { createTimeView, resolveDisplayTimeZone } from '@emgloop/shared';
 
 import { requirePermission } from '../../../auth/guard';
@@ -5,6 +6,7 @@ import { LOOP_HOME } from '../../../auth/landing';
 import { loadChatsInput } from '../../../daily-loop/chats';
 import { composeChatsIntelligence, type ChatsIntelligence } from '../../../daily-loop/chats-intelligence';
 import { readerTimeZone } from '../../../daily-loop/reader-zone';
+import {hostedTeamsViewer} from '../../../connector/hosted-teams-config';
 import WorkspaceShell from '../../../workspaces/WorkspaceShell';
 import { LoopPage, PageHead } from '../_loop-os/record';
 import { settle } from '../_home/settle';
@@ -68,6 +70,7 @@ export default async function ChatsPage({ searchParams = {} }: { searchParams?: 
           title="Chats"
           subtitle="What Loop understands about your own chats, and what you owe in them. Loop observes; you reply in Telegram."
         />
+        {hostedTeamsViewer(session)?<Link className="loop-btn" href="/app/chats/teams-browser">Open Microsoft Teams browser</Link>:null}
         <ChatsView intel={intel} time={time} promote={promote} />
       </LoopPage>
     </WorkspaceShell>

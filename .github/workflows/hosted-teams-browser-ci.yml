@@ -1,0 +1,25 @@
+name: Hosted Teams browser pilot
+on:
+  pull_request:
+    paths:
+      - 'apps/web/src/connector/hosted-teams-config.ts'
+      - 'apps/web/src/app/app/chats/**'
+      - 'apps/web/src/app/app/connections/page.tsx'
+      - 'apps/web/test/connector-hosted-teams.test.tsx'
+      - 'infra/hosted-teams-browser/**'
+      - '.github/workflows/hosted-teams-browser-ci.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: 'postgresql://ci:ci@localhost:5432/ci?schema=public'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+      - run: npm install --no-audit --no-fund
+      - run: node --import tsx --test apps/web/test/connector-hosted-teams.test.tsx apps/web/test/public-surface-security.test.tsx
+      - run: npm run -w @emgloop/web typecheck

@@ -4,6 +4,7 @@ import { LOOP_HOME } from '../../../auth/landing';
 import { googleWorkspace } from '../../../google/google-runtime';
 import { loadGoogleSourceViews } from '../../../daily-loop/source-state';
 import { viewerTime } from '../../../time/viewer-time';
+import {hostedTeamsViewer} from '../../../connector/hosted-teams-config';
 import WorkspaceShell from '../../../workspaces/WorkspaceShell';
 import { GoogleWorkspacePanel } from '../_google/google-workspace-panel';
 import { googleOutcomeParam, googleReconnectParam, type PageSearchParams } from '../_google/search-params';
@@ -64,6 +65,7 @@ export default async function ConnectionsPage({ searchParams }: { searchParams?:
           <StateBlock kind="denied" title="You cannot view connections here" body="Your role in this organization does not include a Google connection." />
         )}
         <Link className="loop-btn" href="/app/connections/chatgpt">Manage ChatGPT connections</Link>
+        {hostedTeamsViewer(session)?<Link className="loop-btn" href="/app/chats/teams-browser">Open Microsoft Teams browser</Link>:null}
         <SourceConnectionsPanel status={connectionStatus} outcome={connectionOutcomeParam(searchParams)} baselineOutcome={baselineOutcomeParam(searchParams)} contentOutcome={contentOutcomeParam(searchParams)} time={viewerTime()} />
       </LoopPage>
     </WorkspaceShell>
