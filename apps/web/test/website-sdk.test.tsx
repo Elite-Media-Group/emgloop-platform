@@ -1,4 +1,4 @@
-// The EMG Loop tracker (public/sdk/emg-loop.js v1.2.0), RUN -- not read: each test loads the real file into a VM
+// The EMG Loop tracker (public/sdk/emg-loop.js v1.3.0), RUN -- not read: each test loads the real file into a VM
 // with a minimal fake DOM, storage that survives page loads (localStorage, and sessionStorage within a tab), a
 // controllable clock and captured network. Proves the session semantics, the page-leave semantics, the click
 // coverage and the minimization at the source.
@@ -96,6 +96,7 @@ function browser() {
   const requests: { kind: 'fetch' | 'beacon'; contentType: string; headers: string[] }[] = [];
   const held: (() => void)[] = [];
   let hold = false;
+  let status = 200;
   let n = 0;
   const uuid = () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`;
 
@@ -134,7 +135,7 @@ function browser() {
       fetch: (_u: string, init: { body: string; headers: Record<string, string> }) => {
         requests.push({ kind: 'fetch', contentType: init.headers['Content-Type'] ?? '', headers: Object.keys(init.headers) });
         sent.push(JSON.parse(init.body).events);
-        if (!hold) return Promise.resolve({ ok: true });
+        if (!hold) return Promise.resolve({ ok: status >= 200 && status < 300, status });
         return new Promise((resolve) => held.push(() => resolve({ ok: true })));
       },
       Blob: class { body: string; type: string; constructor(parts: string[], o: { type: string }) { this.body = parts.join(''); this.type = o.type; } },
@@ -171,6 +172,7 @@ function browser() {
     clock, ls, ss, load, events, raw, requests,
     advance: (ms: number) => { clock.now += ms; },
     holdRequests: (on: boolean) => { hold = on; },
+    respondWith: (code: number) => { status = code; },
     releaseRequests: async () => { for (const r of held.splice(0)) r(); await new Promise((r) => setImmediate(r)); },
   };
 }
@@ -183,8 +185,8 @@ const sessions = (events: Record<string, unknown>[]) => [...new Set(events.map((
 describe('the tracker source', () => {
   it('sdk-source.ts is a byte-for-byte mirror of the static file browsers load, with its version', () => {
     assert.equal(EMG_LOOP_SDK_SOURCE, SDK, 'regenerate: node apps/web/scripts/sync-sdk-source.cjs');
-    assert.equal(EMG_LOOP_SDK_VERSION, '1.2.0');
-    assert.match(SDK.split('\n')[0]!, /v1\.2\.0/);
+    assert.equal(EMG_LOOP_SDK_VERSION, '1.3.0');
+    assert.match(SDK.split('\n')[0]!, /v1\.3\.0/);
   });
 });
 
@@ -505,5 +507,71 @@ describe('forms and pages: no input values, no query strings', () => {
     p.scrollTo(80);
     p.flush();
     assert.deepEqual(of(b.events(), 'scroll_depth').map((e) => e['depth']), [25, 50, 75]);
+  });
+});
+
+
+describe('preview isolation and refusal backoff', () => {
+  it('deploy-preview, branch and deploy-specific hosts create no telemetry or visitor identity', () => {
+    for (const host of ['deploy-preview-23--schoolsinmycity.netlify.app',
+      'feature--petsinmycitycom.netlify.app', '6b31d2d5d7b0bd61d84c164c--profound-rolypoly-4a1e2e.netlify.app']) {
+      const b = browser();
+      const p = b.load('/', { host });
+      p.api.track('custom'); p.api.chatStart(); p.api.search('12345');
+      p.heartbeat(); p.flush(); p.hide(); p.leave();
+      assert.equal(b.requests.length, 0);
+      assert.equal(b.ls.getItem('emg_visitor_id'), null);
+    }
+  });
+
+  it('ordinary custom domains and registered-style Netlify production hosts still send telemetry', () => {
+    for (const host of ['servicesinmycity.com', 'ars-hvac-review.netlify.app']) {
+      const b = browser();
+      const p = b.load('/', { host });
+      p.flush();
+      assert.equal(b.requests.length, 1);
+      assert.ok(of(b.events(), 'page_view').length);
+    }
+  });
+
+  it('401 and 403 pause all sends across navigation, retain events, then resume on authorization recovery', async () => {
+    for (const status of [401, 403]) {
+      const b = browser();
+      b.respondWith(status);
+      const p = b.load('/');
+      p.flush();
+      await b.releaseRequests();
+      const pending = JSON.parse(b.ls.getItem('emg_queue')!);
+      assert.ok(pending.length > 0);
+      const before = b.requests.length;
+      b.advance(60_000);
+      p.heartbeat(); p.flush(); p.hide(); p.leave(); p.api.flush();
+      const next = b.load('/second');
+      next.flush(); next.hide(); next.leave();
+      assert.equal(b.requests.length, before);
+      b.advance(15 * MIN);
+      b.respondWith(200);
+      next.flush();
+      await b.releaseRequests();
+      assert.equal(b.requests.length, before + 1);
+      assert.equal(b.requests.at(-1)?.kind, 'fetch');
+      assert.deepEqual(JSON.parse(b.ls.getItem('emg_queue')!), []);
+    }
+  });
+
+  it('transient server failures honor exponential backoff even when flush is called repeatedly', async () => {
+    const b = browser();
+    b.respondWith(503);
+    const p = b.load('/');
+    p.flush();
+    await b.releaseRequests();
+    p.flush(); p.api.flush();
+    assert.equal(b.requests.length, 1);
+    b.advance(2_000);
+    b.respondWith(200);
+    p.flush();
+    await b.releaseRequests();
+    assert.equal(b.requests.length, 2);
+    assert.deepEqual(JSON.parse(b.ls.getItem('emg_queue')!), []);
   });
 });

@@ -3,6 +3,7 @@ import {repositories} from '@emgloop/database';
 import {getSession} from '../../../../auth/auth';
 import {resolveWorkspaceRole} from '../../../../workspaces/role-router';
 import {readTrendResearch,subscribeTrendResearch,sweepTrendResearch} from '../../../../trends/research';
+import {trendSweepSignal} from '../../../../trends/research-deadline';
 export const dynamic='force-dynamic';
 export const runtime='nodejs';
 export const maxDuration=60;
@@ -14,7 +15,7 @@ export async function POST(request:Request){
  const auth=request.headers.get('authorization')??'';
  const supplied=Buffer.from(auth.slice(7));const expected=Buffer.from(secret??'');
  if(secret&&auth.startsWith('Bearer ')&&supplied.length===expected.length&&timingSafeEqual(supplied,expected)) {
-  try{return Response.json(await sweepTrendResearch(),{headers});}catch{return Response.json({status:'Research temporarily unavailable'},{status:503,headers});}
+  try{return Response.json(await sweepTrendResearch(new Date(),trendSweepSignal(request.signal)),{headers});}catch{return Response.json({status:'Research temporarily unavailable'},{status:503,headers});}
  }
  // Session requests are same-origin only; a cross-site form must not spend the research budget.
  if(request.headers.get('origin')!==new URL(request.url).origin)return Response.json({error:'Invalid origin'},{status:403,headers});

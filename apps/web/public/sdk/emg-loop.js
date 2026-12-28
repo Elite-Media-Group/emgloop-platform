@@ -1,4 +1,4 @@
-/* EMG Loop SDK - emg-loop.js v1.2.0. First-party website intelligence for EMG properties.
+/* EMG Loop SDK - emg-loop.js v1.3.0. First-party website intelligence for EMG properties.
  * Dependency-free browser tracker. It records an anonymous visit -- pages, scroll depth, meaningful clicks,
  * form starts/submits, ZIP searches, appointment requests, chat/planner activity -- batches the events and POSTs
  * them to the EMG Loop website webhook with retry and an offline queue. Not session replay: no DOM, no mouse
@@ -53,6 +53,20 @@
     scrollMilestones: [25, 50, 75, 100],
     debug: ds.debug === 'true'
   };
+
+  // Deploy-specific Netlify URLs (including deploy previews and branch deploys) are not
+  // production properties. Keep the public API callable for preview UI tests without
+  // recording visits, starting timers, or sending requests to the production webhook.
+  if (/--[^.]+\.netlify\.app$/i.test(location.hostname || '')) {
+    var noop = function () {};
+    window.emgLoop = {
+      version: '1.3.0',
+      config: { property: config.property, endpoint: config.endpoint, ingestKey: config.ingestKey },
+      track: noop, flush: noop, identify: noop, chatStart: noop, chatComplete: noop,
+      plannerStart: noop, plannerSave: noop, search: noop
+    };
+    return;
+  }
 
   function safeStore(kind) {
     try {
@@ -124,6 +138,12 @@
   try { queue = JSON.parse(get(ls, QUEUE_KEY) || '[]') || []; } catch (e) { queue = []; }
   var flushing = false;
   var retries = 0;
+  var retryNotBefore = 0;
+  // Authorization can be repaired (e.g. registering an origin). Keep pending telemetry,
+  // but don't repeatedly hammer the webhook or discard it via a blind page-hide beacon.
+  var ADMISSION_RETRY_KEY = 'emg_admission_retry:' + config.property + ':' + config.endpoint;
+  var ADMISSION_RETRY_MS = 15 * 60 * 1000;
+  var admissionRetryAfter = Number(get(ls, ADMISSION_RETRY_KEY)) || 0;
 
   function persistQueue() { set(ls, QUEUE_KEY, JSON.stringify(queue.slice(0, 200))); }
   function log() { if (config.debug && window.console) console.log.apply(console, ['[emg-loop]'].concat([].slice.call(arguments))); }
@@ -188,6 +208,7 @@
     ev.id = uuid();
     ev.timestamp = new Date(now).toISOString();
     if (props) { for (var k in props) { if (Object.prototype.hasOwnProperty.call(props, k) && props[k] !== undefined && props[k] !== null && props[k] !== '') ev[k] = props[k]; } }
+    if (admissionRetryAfter && queue.length >= 200) return;
     queue.push(ev);
   }
 
@@ -221,9 +242,15 @@
 
   function flush(useBeacon) {
     if (queue.length === 0) return;
+    // Other tabs on this origin may have learned the same authorization refusal.
+    admissionRetryAfter = Math.max(admissionRetryAfter, Number(get(ls, ADMISSION_RETRY_KEY)) || 0);
+    if (Date.now() < admissionRetryAfter) return;
+    // While recovering from a refusal, require a visible HTTP acknowledgement before
+    // handing anything to a blind beacon. Backoff also applies to periodic/manual flushes.
+    if (Date.now() < retryNotBefore && (!useBeacon || admissionRetryAfter)) return;
     // Leaving or hiding the page: hand EVERYTHING pending to the browser, even while a request is in flight. A
     // duplicate carries the same event id and is stored once.
-    if (useBeacon && navigator.sendBeacon) {
+    if (useBeacon && !admissionRetryAfter && navigator.sendBeacon) {
       var all = queue.slice(0);
       try {
         var blob = new Blob([JSON.stringify({ property: config.property, ingestKey: config.ingestKey, events: all })], { type: CONTENT_TYPE });
@@ -235,15 +262,25 @@
     var batch = queue.slice(0, Math.max(config.batchSize, queue.length));
     var body = JSON.stringify({ property: config.property, ingestKey: config.ingestKey, events: batch });
 
-    function onDone(ok) {
+    function onDone(ok, status) {
       flushing = false;
       if (ok) {
         forget(batch);
         retries = 0;
+        retryNotBefore = 0;
+        if (admissionRetryAfter) {
+          admissionRetryAfter = 0;
+          set(ls, ADMISSION_RETRY_KEY, '0');
+        }
         if (queue.length > 0) flush();
+      } else if (status === 401 || status === 403) {
+        admissionRetryAfter = Date.now() + ADMISSION_RETRY_MS;
+        set(ls, ADMISSION_RETRY_KEY, String(admissionRetryAfter));
+        log('ingest authorization refused; retaining pending events for a later retry');
       } else {
         retries = Math.min(retries + 1, config.maxRetries);
         var delay = Math.min(1000 * Math.pow(2, retries), 30000);
+        retryNotBefore = Date.now() + delay;
         log('flush failed; retry in', delay);
         setTimeout(function () { flush(); }, delay);
       }
@@ -257,7 +294,7 @@
         keepalive: true,
         credentials: 'omit'
       })
-        .then(function (r) { onDone(r && r.ok); })
+        .then(function (r) { onDone(r && r.ok, r && r.status); })
         .catch(function () { onDone(false); });
     } catch (e) { onDone(false); }
   }
@@ -373,7 +410,7 @@
   window.addEventListener('online', function () { flush(); });
 
   window.emgLoop = {
-    version: '1.2.0',
+    version: '1.3.0',
     config: { property: config.property, endpoint: config.endpoint, ingestKey: config.ingestKey },
     track: function (event, props) { track(String(event || 'custom'), {}); },
     flush: function () { flush(); },

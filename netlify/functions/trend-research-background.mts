@@ -12,7 +12,12 @@ export default async(request:Request)=>{
   const response=await fetch('https://app.emgloop.com/api/trends/research',{method:'POST',headers:{authorization:`Bearer ${secret}`},signal:AbortSignal.timeout(55_000),redirect:'error'});
   if(!response.ok)throw Error('TREND_RESEARCH_SWEEP_UNAVAILABLE');
   const outcome=await response.json() as {status?:string;count?:number};
-  console.info('trend-research: completed',{elapsedMs:Date.now()-started,status:outcome.status,count:outcome.count});
+  const fields={elapsedMs:Date.now()-started,status:outcome.status,count:outcome.count};
+  // A successful HTTP response can still report an incomplete/failed model pass.
+  // Keep these distinguishable from genuinely successful cached research and budget limits.
+  if(outcome.status?.startsWith('Research temporarily unavailable')||outcome.status==='Research returned incomplete topic coverage')
+   console.warn('trend-research: retryable outcome',fields);
+  else console.info('trend-research: completed',fields);
  }catch {
   console.error('trend-research: sweep failed',{elapsedMs:Date.now()-started});
   throw Error('TREND_RESEARCH_SWEEP_FAILED');
