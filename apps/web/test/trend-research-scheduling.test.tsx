@@ -1,5 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {setTimeout as delay} from 'node:timers/promises';
+import {TREND_SWEEP_BUDGET_MS,trendSweepSignal} from '../src/trends/research-deadline';
 import schedule from '../../../netlify/functions/trend-research-sync.mjs';
 import background from '../../../netlify/functions/trend-research-background.mjs';
 
@@ -30,4 +32,16 @@ test('cron queues, background rejects unauthorized calls and handles accepted sw
   globalThis.fetch=originalFetch;
   if(prior===undefined)delete process.env.TREND_RESEARCH_CRON_SECRET;else process.env.TREND_RESEARCH_CRON_SECRET=prior;
  }
+});
+
+test('trend sweeps reserve time for settlement before the observed 30 second web timeout',async()=>{
+ assert.equal(TREND_SWEEP_BUDGET_MS,23_000);
+ const caller=new AbortController();
+ const signal=trendSweepSignal(caller.signal);
+ assert.equal(signal.aborted,false);
+ caller.abort();
+ assert.equal(signal.aborted,true);
+ const expiry=trendSweepSignal(new AbortController().signal,5);
+ await delay(25);
+ assert.equal(expiry.aborted,true);
 });
