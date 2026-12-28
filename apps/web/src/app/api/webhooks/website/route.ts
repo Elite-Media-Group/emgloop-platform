@@ -11,6 +11,7 @@ import {
 import { getWebsiteProvider, mapWebsiteEventType } from '@emgloop/providers';
 import type { ProviderContext } from '@emgloop/providers';
 import { websiteIngestPreflight, withWebsiteIngestCors } from './website-cors';
+import { refusePreviewBrowserDelivery } from './website-preview-origin';
 import {
   mayAllowUnsigned,
   toVerificationDiagnostic,
@@ -128,6 +129,11 @@ async function receive(req: Request): Promise<Response> {
   const ingestKey = readIngestKey(headers, payload);
   const tier = ingestKey !== '' ? ('BROWSER' as const) : ('SIGNED' as const);
   const mode = tier === 'BROWSER' ? 'browser-ingest' : 'signed-server';
+  const originHost = originHostOf(headers);
+  // Known preview traffic is rejected exactly as before, without resolving a
+  // tenant, parsing its events, or rewriting the production connection diagnostic.
+  const previewRefusal = refusePreviewBrowserDelivery({ tier, isProduction: isProd, originHost });
+  if (previewRefusal) return previewRefusal;
   let diag: { reason: string; signaturePrefix: string; timestamp?: number } = { reason: mode, signaturePrefix: '' };
 
   if (tier === 'SIGNED') {
@@ -150,7 +156,7 @@ async function receive(req: Request): Promise<Response> {
   const admission = await admitWebsiteDelivery(new WebPropertyRepository(prisma), {
     tier,
     ingestKey,
-    originHost: originHostOf(headers),
+    originHost,
     enforceDomain: isProd,
     events,
   });
