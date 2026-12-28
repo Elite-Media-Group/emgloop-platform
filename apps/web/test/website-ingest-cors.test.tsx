@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { WEBSITE_INGEST_CORS_HEADERS, websiteIngestPreflight, withWebsiteIngestCors } from '../src/app/api/webhooks/website/website-cors';
+import { refusePreviewBrowserDelivery } from '../src/app/api/webhooks/website/website-preview-origin';
 
 const ROUTE = readFileSync(join(__dirname, '..', 'src', 'app', 'api', 'webhooks', 'website', 'route.ts'), 'utf8');
 const SDK = readFileSync(join(__dirname, '..', 'public', 'sdk', 'emg-loop.js'), 'utf8');
@@ -46,5 +47,37 @@ describe('website ingest CORS', () => {
   it('CORS is not the authority: admission still decides, and the Origin is still checked in production', () => {
     assert.match(ROUTE, /admitWebsiteDelivery\(/);
     assert.match(ROUTE, /enforceDomain: isProd/);
+  });
+});
+
+
+describe('production preview-origin fast refusal', () => {
+  it('rejects deploy previews and deploy-specific names without changing the 401/CORS contract', async () => {
+    for (const originHost of ['deploy-preview-32--petsinmycitycom.netlify.app',
+      '6b31d2d5d7b0bd61d84c164c--profound-rolypoly-4a1e2e.netlify.app',
+      'feature--schoolsinmycity.netlify.app']) {
+      const refused = refusePreviewBrowserDelivery({ tier: 'BROWSER', isProduction: true, originHost });
+      assert.ok(refused);
+      const res = withWebsiteIngestCors(refused);
+      assert.equal(res.status, 401);
+      assert.equal(res.headers.get('access-control-allow-origin'), '*');
+      assert.deepEqual(await res.json(), { ok: false, error: 'ingest-rejected', mode: 'browser-ingest', reason: 'DOMAIN_NOT_ALLOWED' });
+    }
+  });
+  it('defers normal domains, primary Netlify domains, lookalikes, non-production and signed traffic to existing authentication', () => {
+    for (const originHost of ['consumersupporthelp.com', 'ars-hvac-review.netlify.app', 'fake--site.netlify.app.example.com', '', 'null']) {
+      assert.equal(refusePreviewBrowserDelivery({ tier: 'BROWSER', isProduction: true, originHost }), null);
+    }
+    const originHost = 'deploy-preview-32--petsinmycitycom.netlify.app';
+    assert.equal(refusePreviewBrowserDelivery({ tier: 'BROWSER', isProduction: false, originHost }), null);
+    assert.equal(refusePreviewBrowserDelivery({ tier: 'SIGNED', isProduction: true, originHost }), null);
+  });
+  it('the production route refuses preview browser deliveries before event parsing and database admission', () => {
+    const guard = ROUTE.indexOf('if (previewRefusal) return previewRefusal;');
+    assert.ok(guard > 0);
+    assert.ok(guard < ROUTE.indexOf('provider.parseWebhook('));
+    assert.ok(guard < ROUTE.indexOf('await admitWebsiteDelivery('));
+    assert.match(ROUTE, /if \(tier === 'SIGNED'\)/);
+    assert.match(ROUTE, /provider\.verifyWebhook\(/);
   });
 });
