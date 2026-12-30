@@ -22,6 +22,7 @@ import { promoteOriginFrom } from '../../work/promote-origin';
 import { loadPromoteView } from '../../work/promote';
 import { PromotePanel, promoteRefusalWords } from '../../work/promote-panel';
 import { StoredDataRefresh } from '../../time/StoredDataRefresh';
+import { HomeDataRefresh } from '../../time/HomeDataRefresh';
 import { StateBlock } from './_loop-os/record';
 
 // Loop Home — the first destination after sign-in, for every role.
@@ -79,17 +80,25 @@ async function HomeContent({ session, groups, searchParams }: {
   const principal = { organizationId: session.organizationId, userId: session.userId };
   const zone = resolveDisplayTimeZone({ preference: null, device: readerTimeZone() });
 
-  // A visit refreshes the calendar and the mailbox at most on their own schedules; everything
-  // below is concluded from what is stored, so one sync serves Home and Mail alike.
+  // The first response is a read of stored data only. A visible, hydrated Home can then
+  // refresh the viewer's sources on their existing schedules, without holding up sign-in.
   // The employee seat also reads its own work queue -- the same guarded read its My Work page
   // makes -- so Home can say what is due today. No other seat reads it (an Owner's work arrives
   // through the executive Home's dashboard; a read-only seat has no queue).
+  const timedRead = async <T,>(route: string, read: () => Promise<T>) => {
+    const sourceStarted = performance.now();
+    try {
+      return await settle(read);
+    } finally {
+      console.info('loop-performance', { route, elapsedMs: Math.round(performance.now() - sourceStarted) });
+    }
+  };
   const readPersonal = async () => {
     const [dayResult, mailResult, needsYouResult, queueResult] = await Promise.all([
-      settle(() => loadYourDay(principal)),
-      settle(() => loadMailDashboard(principal, { timeZone: zone.timeZone })),
-      settle(() => loadNeedsYou(principal, HOME_NEEDS_YOU_LIMIT)),
-      role === 'EMPLOYEE' ? settle(() => loadMyQueueForHome()) : Promise.resolve(null),
+      timedRead('home-calendar-stored', () => loadYourDay(principal, { allowRefresh: false })),
+      timedRead('home-mail-stored', () => loadMailDashboard(principal, { timeZone: zone.timeZone, allowRefresh: false, refreshAttention: false })),
+      timedRead('home-needs-you', () => loadNeedsYou(principal, HOME_NEEDS_YOU_LIMIT)),
+      role === 'EMPLOYEE' ? timedRead('home-queue', () => loadMyQueueForHome()) : Promise.resolve(null),
     ]);
     const day = dayResult.ok ? dayResult.value : null;
     const mail = mailResult.ok ? mailResult.value : null;
@@ -116,7 +125,7 @@ async function HomeContent({ session, groups, searchParams }: {
   // their own sources and permitted front-door data.
   return (
     <>
-      <StoredDataRefresh />
+      {creatorSeat ? <StoredDataRefresh /> : <HomeDataRefresh />}
       {promoteRefused ? <StateBlock kind="attention" compact title="Promote to Work" body={promoteRefused} /> : null}
       {promoteView ? <PromotePanel view={promoteView} returnTo="/app" /> : null}
       {creatorSeat ? (

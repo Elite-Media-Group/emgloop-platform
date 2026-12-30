@@ -747,7 +747,7 @@ describe('both Homes compose the same briefing from the page’s reads, and load
   it('the page loads day, mail and needs-you once each with the session principal and hands them to whichever Home renders', () => {
     const page = code(read('../src/app/app/page.tsx'));
     assert.match(page, /const principal = \{ organizationId: session\.organizationId, userId: session\.userId \};/);
-    for (const loader of ['loadYourDay(principal)', 'loadMailDashboard(principal', 'loadNeedsYou(principal']) assert.equal(page.split(loader).length - 1, 1, loader);
+    for (const loader of ['loadYourDay(principal, { allowRefresh: false })', 'loadMailDashboard(principal', 'loadNeedsYou(principal']) assert.equal(page.split(loader).length - 1, 1, loader);
     // Home reads every open item the loader holds (not its default six), so Chats counts conversations, not a page.
     assert.match(page, /loadNeedsYou\(principal, HOME_NEEDS_YOU_LIMIT\)/);
     assert.match(page, /const HOME_NEEDS_YOU_LIMIT = 200;/);

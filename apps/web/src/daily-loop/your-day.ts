@@ -108,6 +108,34 @@ const dayEventOf = (row: any): DayEvent => ({
   recurringEventId: row.recurringEventId,
 });
 
+/** One shared freshness decision for regular and deferred page visits. */
+async function calendarVisitState(principal: WorkPrincipal) {
+  const status = await googleWorkspace().status(principal);
+  if (!status.permitted) return null;
+  const sources = new WorkSourceRepository(prisma);
+  const [cursor, runs] = await Promise.all([
+    sources.cursor(principal, 'CALENDAR'),
+    sources.recentRuns(principal, 1),
+  ]);
+  const state = {
+    configured: status.configured,
+    capability: status.capabilities.calendar as 'CONNECTED' | 'NOT_CONNECTED' | 'INSUFFICIENT_SCOPE' | 'EXPIRED',
+    lastSyncCompletedAt: cursor?.lastSyncCompletedAt ?? null,
+    lastRunOutcome: runs[0]?.outcome ?? null,
+  };
+  return { sources, cursor, runs, state };
+}
+
+/** A hydrated Home may request the same bounded visit refresh without re-reading its calendar view. */
+export async function refreshCalendarOnVisit(principal: WorkPrincipal): Promise<boolean> {
+  const visit = await calendarVisitState(principal);
+  if (!visit) return false;
+  const now = new Date();
+  if (!shouldRefreshOnVisit(calendarFreshness(visit.state, now), visit.state.lastSyncCompletedAt, now)) return false;
+  await syncEmployeeCalendar(principal);
+  return true;
+}
+
 /**
  * Everything Your Day needs for one person, refreshing first only when that is justified.
  *
@@ -115,25 +143,15 @@ const dayEventOf = (row: any): DayEvent => ({
  * interaction can never turn into two Google calls.
  */
 export async function loadYourDay(principal: WorkPrincipal, options: { readonly allowRefresh?: boolean } = {}): Promise<YourDayView | null> {
-  const status = await googleWorkspace().status(principal);
+  const visit = await calendarVisitState(principal);
   // An AI Employee holds no Google connection and no calendar; there is nothing to render.
-  if (!status.permitted) return null;
-
+  if (!visit) return null;
+  const { sources, cursor: beforeCursor, runs: beforeRuns, state } = visit;
   const preferences = new WorkPreferencesRepository(prisma);
-  const sources = new WorkSourceRepository(prisma);
   const graph = new WorkGraphRepository(prisma);
 
   const stored = await preferences.get(principal);
   const zone = readerZone(stored.timeZone === 'UTC' ? null : stored.timeZone);
-
-  const beforeCursor = await sources.cursor(principal, 'CALENDAR');
-  const beforeRuns = await sources.recentRuns(principal, 1);
-  const state = {
-    configured: status.configured,
-    capability: status.capabilities.calendar as 'CONNECTED' | 'NOT_CONNECTED' | 'INSUFFICIENT_SCOPE' | 'EXPIRED',
-    lastSyncCompletedAt: beforeCursor?.lastSyncCompletedAt ?? null,
-    lastRunOutcome: beforeRuns[0]?.outcome ?? null,
-  };
 
   let freshness = calendarFreshness(state, new Date());
   let refreshed = false;
@@ -146,8 +164,9 @@ export async function loadYourDay(principal: WorkPrincipal, options: { readonly 
     }
   }
 
-  const cursor = refreshed ? await sources.cursor(principal, 'CALENDAR') : beforeCursor;
-  const runs = refreshed ? await sources.recentRuns(principal, 1) : beforeRuns;
+  const [cursor, runs] = refreshed
+    ? await Promise.all([sources.cursor(principal, 'CALENDAR'), sources.recentRuns(principal, 1)])
+    : [beforeCursor, beforeRuns] as const;
   const now = new Date();
   freshness = calendarFreshness(
     { ...state, lastSyncCompletedAt: cursor?.lastSyncCompletedAt ?? null, lastRunOutcome: runs[0]?.outcome ?? null },

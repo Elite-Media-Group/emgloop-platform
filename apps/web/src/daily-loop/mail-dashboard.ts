@@ -105,10 +105,12 @@ function correctionsByThread(
  * The dashboard for one person. Null when this principal has no mailbox at all (not permitted).
  *
  * `allowRefresh` is false where a server action already decided whether to spend a Google call.
+ * Home sets `refreshAttention` false: deferred Gmail refresh, scheduled source-read detectors
+ * and the dedicated Mail screen reconcile attention, so the initial response need not repeat it.
  */
 export async function loadMailDashboard(
   principal: WorkPrincipal,
-  options: { readonly timeZone?: string; readonly allowRefresh?: boolean } = {},
+  options: { readonly timeZone?: string; readonly allowRefresh?: boolean; readonly refreshAttention?: boolean } = {},
 ): Promise<MailDashboard | null> {
   const mail = await loadMail(principal, { limit: 100, ...(options.allowRefresh === undefined ? {} : { allowRefresh: options.allowRefresh }) });
   if (!mail) return null;
@@ -130,7 +132,7 @@ export async function loadMailDashboard(
   // GM-3's correctable items, brought up to date first, so every conversation its rules raise has an
   // item the employee can correct on the conversation itself -- and the corrections read below are
   // the current ones.
-  await loadMailAttention(principal, { ...(options.timeZone ? { timeZone: options.timeZone } : {}) });
+  if (options.refreshAttention ?? true) await loadMailAttention(principal, { ...(options.timeZone ? { timeZone: options.timeZone } : {}) });
   const [evidence, correspondents, items, feedback, internalDomains] = await Promise.all([
     graph.threadEvidence(principal, mail.threads.map((t) => t.threadId)),
     graph.correspondents(principal, { limit: 500 }),

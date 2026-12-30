@@ -6,6 +6,10 @@ on:
       - 'apps/web/src/time/**'
       - 'apps/web/src/app/api/internal/creator-brand-updates/**'
       - 'apps/web/test/stored-refresh-policy.test.tsx'
+      - 'apps/web/test/home-sign-in-performance.test.tsx'
+      - 'apps/web/test/home-briefing.test.tsx'
+      - 'apps/web/src/app/app/page.tsx'
+      - 'apps/web/src/daily-loop/**'
       - 'apps/web/test/creator-brand-updates.test.tsx'
       - 'apps/connections-worker/src/creator-mail-host.ts'
       - 'apps/connections-worker/test/creator-mail-host.test.ts'
@@ -40,7 +44,7 @@ jobs:
           node-version-file: '.nvmrc'
       - run: npm ci --include=dev --no-audit --no-fund
       - name: Refresh and worker contracts
-        run: node --import tsx --test apps/web/test/stored-refresh-policy.test.tsx apps/web/test/creator-brand-updates.test.tsx apps/connections-worker/test/creator-mail-host.test.ts apps/web/test/trend-research-scheduling.test.tsx apps/web/test/website-sdk.test.tsx apps/web/test/website-ingest-cors.test.tsx
+        run: node --import tsx --test apps/web/test/home-sign-in-performance.test.tsx apps/web/test/stored-refresh-policy.test.tsx apps/web/test/creator-brand-updates.test.tsx apps/connections-worker/test/creator-mail-host.test.ts apps/web/test/trend-research-scheduling.test.tsx apps/web/test/website-sdk.test.tsx apps/web/test/website-ingest-cors.test.tsx
       - name: Bundle and import scheduled entrypoints (no job execution)
         run: |
           node scripts/bundle-netlify-jobs.mjs
