@@ -38,6 +38,7 @@ import { googleWorkspace, googleSigningKeys } from '../google/google-runtime';
 import { readGoogleEnvironment } from '../google/google-environment';
 import { refreshEmployeeGmail } from './mail-runtime';
 import { loadSourceState } from './source-state';
+import { loadMailAttention } from './mail-attention';
 
 export interface MailCorrespondent {
   readonly address: string;
@@ -95,6 +96,16 @@ export async function mailFreshness(principal: WorkPrincipal, now: Date) {
   };
 }
 
+/** A hydrated Home uses the same incremental visit policy, never a first/full mailbox read. */
+export async function refreshMailOnVisit(principal: WorkPrincipal): Promise<boolean> {
+  const now = new Date();
+  const before = await mailFreshness(principal, now);
+  if (!before || before.syncInProgress || !shouldRefreshWorkSourceOnVisit(before.freshness, before.lastSyncCompletedAt, now, GMAIL_FRESHNESS_POLICY)) return false;
+  if (await refreshEmployeeGmail(principal)) await loadMailAttention(principal);
+  // Even a failed attempt can change freshness diagnostics; the next stored view should show them.
+  return true;
+}
+
 /**
  * The inbox, for the person the caller resolved from the session.
  *
@@ -117,15 +128,17 @@ export async function loadMail(
 
   const graph = new WorkGraphRepository(prisma);
   const drafts = new WorkDraftRepository(prisma);
-  const rows = await graph.threads(principal, { limit: Math.min(Math.max(options.limit ?? 40, 1), 100) });
-  const mine = await drafts.drafts(principal, 200);
+  const [rows, mine, people] = await Promise.all([
+    graph.threads(principal, { limit: Math.min(Math.max(options.limit ?? 40, 1), 100) }),
+    drafts.drafts(principal, 200),
+    graph.correspondents(principal, { limit: 500 }),
+  ]);
   const open = new Set(mine.filter((d) => d.sendState === 'DRAFT').map((d) => d.threadId));
   // In flight or in doubt: the inbox says so, because the conversation is where it gets settled.
   const unconfirmed = new Set(mine.filter((d) => d.sendState === 'SENDING' || d.sendState === 'SEND_UNKNOWN').map((d) => d.threadId));
 
   // Correspondents are read once and joined by hash: the list has to show who wrote, and the
   // messages themselves hold only hashes.
-  const people = await graph.correspondents(principal, { limit: 500 });
   const byHash = new Map(people.map((p) => [p.addressHash, { address: p.displayAddress, name: p.displayName }]));
 
   const threads = rows.map((row): MailThreadSummary => ({
