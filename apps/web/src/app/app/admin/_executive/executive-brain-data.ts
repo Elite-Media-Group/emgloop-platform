@@ -90,8 +90,8 @@ export async function loadExecutiveBrain(
         crmRepos.marketplaceCalls.coverageObservations(organizationId, since, until),
         crmRepos.crm.windowCounts(organizationId, since, until),
         crmRepos.crm.windowCounts(organizationId, priorSince, priorUntil),
-        crmRepos.websiteAnalytics.getWebsiteAnalytics(organizationId, since, until),
-        crmRepos.websiteAnalytics.getWebsiteAnalytics(organizationId, priorSince, priorUntil),
+        crmRepos.websiteAnalytics.getWebsiteAnalyticsTotals(organizationId, since, until),
+        crmRepos.websiteAnalytics.getWebsiteAnalyticsTotals(organizationId, priorSince, priorUntil),
         crmRepos.domainEvents.windowActivity(organizationId, since, until),
         crmRepos.domainEvents.windowActivity(organizationId, priorSince, priorUntil),
         crmRepos.iam.userCounts(organizationId),
@@ -130,25 +130,25 @@ export async function loadExecutiveBrain(
       // --- Website Analytics -------------------------------------------------
       const website = buildDomainSensor({
         id: 'website', label: 'Website Analytics', domain: 'website', scopeLabel: WINDOW_LABEL.toLowerCase(),
-        populationSize: webCur.totals.events,
+        populationSize: webCur.events,
         staleAfterMs: null, measuredAt, affectedArea: 'Website',
         emptyScopeReason: 'No website events were ingested in this window, so there is nothing to measure. Unknown is not zero.',
         metrics: [
-          { metricId: 'website.sessions', label: 'Website sessions', narrative: 'Website sessions', observed: webCur.totals.sessions, total: null, prior: webPrior.totals.sessions, trackChange: true, provenance: prov('Website events', 'COUNT of web.session_start events in the window') },
-          { metricId: 'website.events', label: 'Website events', narrative: 'Website events', observed: webCur.totals.events, total: null, prior: webPrior.totals.events, trackChange: true, provenance: prov('Website events', 'COUNT of website interactions in the window') },
-          { metricId: 'website.cta_clicks', label: 'CTA clicks', narrative: 'CTA clicks', observed: webCur.totals.ctaClicks, total: null, prior: webPrior.totals.ctaClicks, trackChange: true, provenance: prov('Website events', 'COUNT of CTA-click events in the window') },
+          { metricId: 'website.sessions', label: 'Website sessions', narrative: 'Website sessions', observed: webCur.sessions, total: null, prior: webPrior.sessions, trackChange: true, provenance: prov('Website events', 'COUNT of web.session_start events in the window') },
+          { metricId: 'website.events', label: 'Website events', narrative: 'Website events', observed: webCur.events, total: null, prior: webPrior.events, trackChange: true, provenance: prov('Website events', 'COUNT of website interactions in the window') },
+          { metricId: 'website.cta_clicks', label: 'CTA clicks', narrative: 'CTA clicks', observed: webCur.ctaClicks, total: null, prior: webPrior.ctaClicks, trackChange: true, provenance: prov('Website events', 'COUNT of CTA-click events in the window') },
         ],
       });
 
       // --- Website Forms -----------------------------------------------------
       const websiteForms = buildDomainSensor({
         id: 'website-forms', label: 'Website Forms', domain: 'website-forms', scopeLabel: WINDOW_LABEL.toLowerCase(),
-        populationSize: webCur.totals.formSubmits + webCur.totals.appointmentRequests,
+        populationSize: webCur.formSubmits + webCur.appointmentRequests,
         staleAfterMs: null, measuredAt, affectedArea: 'Lead capture',
         emptyScopeReason: 'No form submissions were captured in this window, so there is nothing to measure. Unknown is not zero.',
         metrics: [
-          { metricId: 'forms.submits', label: 'Form submissions', narrative: 'Form submissions', observed: webCur.totals.formSubmits, total: null, prior: webPrior.totals.formSubmits, trackChange: true, provenance: prov('Website events', 'COUNT of form-submit events in the window') },
-          { metricId: 'forms.appointments', label: 'Appointment requests', narrative: 'Appointment requests', observed: webCur.totals.appointmentRequests, total: null, prior: webPrior.totals.appointmentRequests, trackChange: true, provenance: prov('Website events', 'COUNT of appointment-request events in the window') },
+          { metricId: 'forms.submits', label: 'Form submissions', narrative: 'Form submissions', observed: webCur.formSubmits, total: null, prior: webPrior.formSubmits, trackChange: true, provenance: prov('Website events', 'COUNT of form-submit events in the window') },
+          { metricId: 'forms.appointments', label: 'Appointment requests', narrative: 'Appointment requests', observed: webCur.appointmentRequests, total: null, prior: webPrior.appointmentRequests, trackChange: true, provenance: prov('Website events', 'COUNT of appointment-request events in the window') },
         ],
       });
 

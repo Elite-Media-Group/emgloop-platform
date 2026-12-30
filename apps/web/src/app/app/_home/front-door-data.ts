@@ -97,17 +97,19 @@ const TILE_READINGS: readonly { readonly key: HomeTile['key']; readonly href: st
 
 async function loadTileReadings(session: AuthSession, groups: readonly NavGroup[], now: Date, executive: boolean): Promise<Partial<Record<HomeTile['key'], DomainProjection>>> {
   const out: Partial<Record<HomeTile['key'], DomainProjection>> = {};
-  await Promise.all(
-    TILE_READINGS.filter((t) => navOffers(groups, t.href) && (executive || !t.executiveOnly)).map(async (t) => {
+  await Promise.all([
+    ...TILE_READINGS.filter((t) => navOffers(groups, t.href) && (executive || !t.executiveOnly)).map(async (t) => {
       const read = await settle(async () =>
         t.scope === 'PRINCIPAL' ? loadPrincipalReading(session, t.domain, { now, connectionLive: true }) : loadOrganizationReading(session, t.domain, { now }),
       );
       if (read.ok && read.value && read.value.projection.state !== 'NONE') out[t.key] = read.value.projection;
     }),
-  );
-  // Work: the organization's reading on the executive Home, the person's own elsewhere.
-  const work = executive ? await settle(() => loadOrganizationReading(session, 'WORK', { now })) : await settle(() => loadPrincipalReading(session, 'WORK', { now, connectionLive: true }));
-  if (work.ok && work.value && work.value.projection.state !== 'NONE') out.work = work.value.projection;
+    // Work: the organization's reading on the executive Home, the person's own elsewhere.
+    (async () => {
+      const work = executive ? await settle(() => loadOrganizationReading(session, 'WORK', { now })) : await settle(() => loadPrincipalReading(session, 'WORK', { now, connectionLive: true }));
+      if (work.ok && work.value && work.value.projection.state !== 'NONE') out.work = work.value.projection;
+    })(),
+  ]);
   return out;
 }
 
@@ -122,10 +124,30 @@ export async function loadFrontDoor(input: {
   const { session, principal, groups, time } = input;
   const organizationId = principal.organizationId;
 
-  const [context, chats, intake, creators, readings, situations, briefing] = await Promise.all([
-    input.executive && navOffers(groups, TILE_PATHS.marketplace)
+  const timed = async <T>(route: string, read: () => Promise<T>) => {
+    const started = performance.now();
+    try { return await read(); }
+    finally { console.info('loop-performance', { route, elapsedMs: Math.round(performance.now() - started) }); }
+  };
+  // Context and its dependent reading run together, concurrently with the independent tiles.
+  const readCallGrid = async () => {
+    const contextPromise = input.executive && navOffers(groups, TILE_PATHS.marketplace)
       ? settle(() => loadCommandContextFor(organizationId, undefined, { session, canAct: async () => false }))
-      : Promise.resolve(null),
+      : Promise.resolve(null);
+    const context = await timed('home-callgrid-context', () => contextPromise);
+    const callgrid: Settled<HomeKpiStrip> | null = context === null ? null : context.ok ? kpiStrip(context.value) : { ok: false };
+    const readingStarted = performance.now();
+    const callgridBrief = context?.ok ? await settle(async () => {
+      const ctx = context.value;
+      // Reads only: never record detections or operational priorities on Home.
+      const reading = await loadExecutiveReading(ctx);
+      return executiveBrief(ctx, reading, null);
+    }) : null;
+    if (context?.ok) console.info('loop-performance', { route: 'home-callgrid-reading', elapsedMs: Math.round(performance.now() - readingStarted) });
+    return { callgrid, callgridBrief };
+  };
+  const [{ callgrid, callgridBrief }, chats, intake, creators, readings, situations, briefing] = await Promise.all([
+    readCallGrid(),
     navOffers(groups, TILE_PATHS.chats) ? settle(() => loadChatsInput({ session, principal, now: time.now })) : Promise.resolve(null),
     navOffers(groups, TILE_PATHS.intake) ? settle(() => crmRepos.intake.counts(organizationId, new Date())) : Promise.resolve(null),
     input.executive && navOffers(groups, TILE_PATHS.creators)
@@ -135,19 +157,6 @@ export async function loadFrontDoor(input: {
     loadSituations(session).catch(() => null),
     loadStoredBriefing(principal, time.timeZone, time.now).catch(() => null),
   ]);
-
-  const callgrid: Settled<HomeKpiStrip> | null = context === null ? null : context.ok ? kpiStrip(context.value) : { ok: false };
-  // The Overview's brief, from the same context. Its own read settles on its own: an engine that
-  // cannot run is the tile's honest state, never a missing KPI row.
-  const callgridBrief = context?.ok
-    ? await settle(async () => {
-        const ctx = context.value;
-        // Reads only: the engine's reading of the period, never the operational queue that records
-        // detections. No priority is named here -- the Overview ranks and records those.
-        const reading = await loadExecutiveReading(ctx);
-        return executiveBrief(ctx, reading, null);
-      })
-    : null;
 
   return { callgrid, callgridBrief, chats, intake, creators, readings, situations, briefing };
 }

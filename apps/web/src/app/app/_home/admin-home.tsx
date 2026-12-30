@@ -69,23 +69,28 @@ export async function AdminHome({
   const started = performance.now();
   await requireWorkspace('ADMIN');
   const time = viewerTime();
+  const timed = async <T,>(route: string, read: () => Promise<T>) => {
+    const readStarted = performance.now();
+    try { return await read(); }
+    finally { console.info('loop-performance', { route, elapsedMs: Math.round(performance.now() - readStarted) }); }
+  };
   const [homeResult, front, activity, personal] = await Promise.all([
-    settle(() => loadHome('assigned')),
-    loadFrontDoor({ session, principal, groups, time, executive: true }),
-    loadOrganizationActivity(session),
+    timed('home-executive-work', () => settle(() => loadHome('assigned'))),
+    timed('home-executive-front-door', () => loadFrontDoor({ session, principal, groups, time, executive: true })),
+    timed('home-executive-activity', () => loadOrganizationActivity(session)),
     readPersonal(),
   ]);
   const { day, dayFailed, mail, mailFailed, needsYou } = personal;
   const home = homeResult.ok ? homeResult.value : null;
   const callgrid = front.callgrid?.ok ? front.callgrid.value : null;
-  const reviewResult = await settle(() =>
+  const reviewResult = await timed('home-executive-review', () => settle(() =>
     loadExecutiveReview({ session, principal, time, timeZone: time.timeZone, mail, day, home, activity, callgrid: { offered: front.callgrid !== null, strip: callgrid } }),
-  );
+  ));
   const review = reviewResult.ok ? reviewResult.value : null;
   // Headlines get their own section exactly when this seat may open them; the review's aggregate row
   // is then withheld from Needs you rather than said twice.
   const showHeadlines = review?.headlinesOffered === true;
-  const standings: ReadonlyMap<string, HeadlineStanding> = showHeadlines && review?.headlines ? await loadHeadlineStandings(principal.organizationId, review.headlines) : new Map();
+  const standings: ReadonlyMap<string, HeadlineStanding> = showHeadlines && review?.headlines ? await timed('home-executive-headlines', () => loadHeadlineStandings(principal.organizationId, review.headlines!)) : new Map();
 
   const dayStart = time.startOfDay();
   const dayEnd = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);

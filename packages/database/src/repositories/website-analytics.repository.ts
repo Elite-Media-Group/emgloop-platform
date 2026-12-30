@@ -144,6 +144,19 @@ function sum(counts: Map<string, number>, pick: (eventType: string) => boolean):
   return n;
 }
 
+/** The same exact totals for both summary cards and the full rankings/journeys report. */
+function websiteAnalyticsTotals(counts: Map<string, number>): WebsiteAnalytics['totals'] {
+  return {
+    events: sum(counts, () => true),
+    pageViews: sum(counts, (t) => websiteEventClass(t) === 'PAGE_VIEW'),
+    sessions: counts.get('web.session_start') ?? 0,
+    searches: sum(counts, (t) => t.startsWith('web.search')),
+    ctaClicks: (counts.get('web.cta_click') ?? 0) + (counts.get('web.phone_click') ?? 0),
+    formSubmits: counts.get('web.form_submit') ?? 0,
+    appointmentRequests: counts.get('web.appointment_request') ?? 0,
+  };
+}
+
 export class WebsiteAnalyticsRepository {
   constructor(
     private readonly prisma: PrismaClient,
@@ -229,6 +242,15 @@ export class WebsiteAnalyticsRepository {
     `;
   }
 
+  /** Exact organization/window totals only; no event payload scan, journeys or signal rankings. */
+  async getWebsiteAnalyticsTotals(
+    organizationId: string,
+    start: Date,
+    end: Date,
+  ): Promise<WebsiteAnalytics['totals']> {
+    return websiteAnalyticsTotals(await websiteEventTypeCounts(this.prisma, websiteEventsInWindow(organizationId, start, end)));
+  }
+
   async getWebsiteAnalytics(
     organizationId: string,
     start: Date,
@@ -309,19 +331,11 @@ export class WebsiteAnalyticsRepository {
       signalMap.set(k, (signalMap.get(k) ?? 0) + g._count._all);
     }
 
-    const events = sum(counts, () => true);
+    const totals = websiteAnalyticsTotals(counts);
     return {
       organizationId,
       period: { start: start.toISOString(), end: end.toISOString() },
-      totals: {
-        events,
-        pageViews: sum(counts, (t) => websiteEventClass(t) === 'PAGE_VIEW'),
-        sessions: counts.get('web.session_start') ?? 0,
-        searches: sum(counts, (t) => t.startsWith('web.search')),
-        ctaClicks: (counts.get('web.cta_click') ?? 0) + (counts.get('web.phone_click') ?? 0),
-        formSubmits: counts.get('web.form_submit') ?? 0,
-        appointmentRequests: counts.get('web.appointment_request') ?? 0,
-      },
+      totals,
       topLandingPages: rank(pages),
       topSearches: rank(searches),
       topCtas: rank(ctas),
@@ -331,7 +345,7 @@ export class WebsiteAnalyticsRepository {
       commonJourneys: rank(journeyPatterns, 6),
       signalBreakdown: rank(signalMap),
       eventTypeBreakdown: rank(eventTypes, 12),
-      rankingsComplete: events <= scanned,
+      rankingsComplete: totals.events <= scanned,
       scannedEvents: scanned,
     };
   }
