@@ -25,6 +25,7 @@ import {
 } from './workspace-home-data';
 import { loadExecutiveBrain } from './_executive/executive-brain-data';
 import { loadOrFallback } from '../../../demo/db-health';
+import { requireWorkspace } from '../../../workspaces/guard';
 import type {
   ExecutiveBrainReport,
   ExecutiveObservation,
@@ -179,12 +180,18 @@ function projectBrain(report: ExecutiveBrainReport | null): HomeBrain {
 }
 
 export async function loadHome(filter: WorkFilter): Promise<HomeData> {
-  // The work home resolves + guards the session and scopes every read.
-  const workspace = await loadWorkspaceHome(filter);
-
-  // The Brain over the SAME organization. Wrapped so an outage degrades Home to
-  // its work half instead of surfacing a healthy-looking empty briefing.
-  const brainR = await loadOrFallback(async () => loadExecutiveBrain(workspace.organizationId));
+  // State executive authority before starting either read. The work home still guards its own
+  // session and the Brain reads this same signed-in organization, never a request parameter.
+  const session = await requireWorkspace('ADMIN');
+  const timed = async <T>(route: string, read: () => Promise<T>) => {
+    const started = performance.now();
+    try { return await read(); }
+    finally { console.info('loop-performance', { route, elapsedMs: Math.round(performance.now() - started) }); }
+  };
+  const [workspace, brainR] = await Promise.all([
+    timed('home-executive-workspace', () => loadWorkspaceHome(filter)),
+    timed('home-executive-brain', () => loadOrFallback(() => loadExecutiveBrain(session.organizationId))),
+  ]);
   const report: ExecutiveBrainReport | null =
     brainR.ok && brainR.data.report.state === 'success' ? brainR.data.report.value : null;
 
