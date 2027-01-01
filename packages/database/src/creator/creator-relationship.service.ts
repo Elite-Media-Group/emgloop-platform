@@ -53,7 +53,7 @@ export class CreatorRelationshipService {
   async pass(principal?: WorkPrincipal, profileId?: string): Promise<Record<string, number>> {
     const repo = this.repo(), now = this.now();
     // Fair bounded scan; no user-controlled mailbox or creator authority is accepted here.
-    const targets = await this.db.managedCreatorMailCapture.findMany({ where: { enabled: true, ...(principal ? { organizationId: principal.organizationId, ownerUserId: principal.userId } : {}), ...(profileId ? { creatorProfileId: profileId } : {}) }, orderBy: { lastCheckedAt: 'asc' }, take: 100 });
+    const targets = await this.db.managedCreatorMailCapture.findMany({ where: { enabled: true, ...(principal ? { organizationId: principal.organizationId, ownerUserId: principal.userId } : {}), ...(profileId ? { creatorProfileId: profileId } : {}) }, orderBy: { lastCheckedAt: 'asc' }, take: 100, select: { organizationId: true, ownerUserId: true, recipientUserId: true, creatorProfileId: true, mailboxId: true, mailboxRevision: true, scopeHash: true, enabled: true } });
     const visited = new Set<string>();
     for (const target of targets) {
       const key = `${target.organizationId}:${target.creatorProfileId}`;
