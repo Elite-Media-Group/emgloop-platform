@@ -1,4 +1,3 @@
-import type { ManagedCreatorMailCapture } from '@prisma/client';
 import { AI_OUTPUT_REJECTIONS, AI_TASK_CREATOR_BRAND_UPDATE, CREATOR_BRAND_UPDATE_SCHEMA, type GmailThreadResult } from '@emgloop/shared';
 import type { GmailThreadSearchResult } from '@emgloop/providers';
 import type { WorkPrincipal } from '../repositories/work-state/work-principal';
@@ -7,7 +6,7 @@ import { buildMailTriageContext } from '../services/ai-runtime/mail-content-tria
 import { creatorCapturePolicyFailure, creatorCaptureOutputFailure } from './creator-capture-failure';
 import { creatorMailText, creatorMailAttributionText } from './creator-mail-text';
 import { CREATOR_BRAND_MAIL_INSTRUCTIONS } from './creator-brand-mail.service';
-import { ManagedCreatorMailRepository, captureReadings } from './managed-creator-mail.repository';
+import { ManagedCreatorMailRepository, type ClaimedCreatorMailCapture } from './managed-creator-mail.repository';
 import { creatorMailAliases, exactMailPhrase, companyMailDomainMatch, externalBrandCandidate, mailEvidenceHash, type ManagedCaptureReading } from './creator-mail-matching';
 
 const INSTRUCTIONS = CREATOR_BRAND_MAIL_INSTRUCTIONS
@@ -42,7 +41,7 @@ export class ManagedCreatorMailService {
     catch { await repo.finish(row, now(), { failure: 'CAPTURE_FAILED', delayMs: 300_000 }).catch(() => false); return { CAPTURE_WAITING: 1 }; }
   }
 
-  private async step(row: ManagedCreatorMailCapture): Promise<Record<string, number>> {
+  private async step(row: ClaimedCreatorMailCapture): Promise<Record<string, number>> {
     const { repository: repo, now, mailboxes, runtime } = this.ports;
     const principal = { organizationId: row.organizationId, userId: row.ownerUserId };
     const scope = await repo.scope(row);
@@ -58,7 +57,7 @@ export class ManagedCreatorMailService {
       const incrementalSince = Math.floor(((row.lastRefreshAt?.getTime() ?? row.refreshStartedAt?.getTime() ?? now().getTime()) - 86400_000) / 1000);
       const page = await mailboxes.searchThreads(principal, row.mailboxId, row.refreshActive ? `after:${incrementalSince} ${query}` : query, row.nextPageToken);
       if (!page.ok) { await repo.finish(row, now(), { failure: 'SEARCH_UNAVAILABLE', delayMs: 300_000, resetCycle: false }); return { CAPTURE_WAITING: 1 }; }
-      const seen = new Set(captureReadings(row.readings).filter(r => Date.parse(r.checkedAt) >= row.cycleStartedAt.getTime()).map(r => r.threadId));
+      const seen = new Set((row.refreshActive ? [] : await repo.legacyReadings(row)).filter(r => Date.parse(r.checkedAt) >= row.cycleStartedAt.getTime()).map(r => r.threadId));
       // Bound each cycle while allowing multiple Gmail result pages and a deeper backfill.
       // Finish the entire Gmail page before advancing its cursor. Truncating the page
       // at the 500-thread cycle boundary permanently skipped the remaining IDs.
