@@ -15,6 +15,15 @@ import type { PublishedCreatorBrandUpdate } from './creator-brand-mail.repositor
 
 type Db = Prisma.TransactionClient;
 type CaptureScope = Pick<ManagedCreatorMailCapture, 'organizationId' | 'ownerUserId' | 'recipientUserId' | 'creatorProfileId' | 'mailboxId' | 'mailboxRevision' | 'scopeHash' | 'enabled'>;
+// A leased work item needs scheduling and scope metadata, never the entire legacy JSON cache.
+const CLAIM_SELECT = { id: true, organizationId: true, ownerUserId: true, creatorProfileId: true, mailboxId: true,
+  generation: true, leaseToken: true, cycleStartedAt: true, query: true, pendingThreadIds: true, nextPageToken: true,
+  listedCount: true, searchComplete: true, refreshActive: true, refreshPendingThreadIds: true, refreshNextPageToken: true,
+  refreshSearchComplete: true, refreshStartedAt: true, lastRefreshAt: true } as const satisfies Prisma.ManagedCreatorMailCaptureSelect;
+export type ClaimedCreatorMailCapture = Prisma.ManagedCreatorMailCaptureGetPayload<{ select: typeof CLAIM_SELECT }>;
+export const MANAGED_HISTORY_RESCAN_MS = 6 * 60 * 60_000;
+const MANAGED_INCREMENTAL_REFRESH_MS = 60 * 60_000;
+
 const DAY = 86400_000;
 const READ = 'https://www.googleapis.com/auth/gmail.readonly';
 export function captureReadings(value: unknown): ManagedCaptureReading[] {
@@ -129,9 +138,9 @@ export class ManagedCreatorMailRepository {
   async claim(principal: WorkPrincipal, id: string, now: Date) {
     const token = randomUUID();
     const done = await this.prisma.managedCreatorMailCapture.updateMany({ where: { id, organizationId: principal.organizationId, ownerUserId: principal.userId, enabled: true, nextCheckAt: { lte: now }, OR: [{ leaseUntil: null }, { leaseUntil: { lt: now } }] }, data: { leaseToken: token, leaseUntil: new Date(now.getTime() + 120_000) } });
-    return done.count ? this.prisma.managedCreatorMailCapture.findFirst({ where: { id, organizationId: principal.organizationId, ownerUserId: principal.userId, leaseToken: token } }) : null;
+    return done.count ? this.prisma.managedCreatorMailCapture.findFirst({ where: { id, organizationId: principal.organizationId, ownerUserId: principal.userId, leaseToken: token }, select: CLAIM_SELECT }) : null;
   }
-  async scope(row: ManagedCreatorMailCapture) {
+  async scope(row: ClaimedCreatorMailCapture) {
     const current = await this.prisma.managedCreatorMailCapture.findFirst({ where: { id: row.id, organizationId: row.organizationId, generation: row.generation, leaseToken: row.leaseToken, enabled: true }, select: { organizationId: true, ownerUserId: true, recipientUserId: true, creatorProfileId: true, mailboxId: true, mailboxRevision: true, scopeHash: true, enabled: true } });
     if (!current) return null;
     const live = await this.allowed(this.prisma, current);
@@ -144,7 +153,7 @@ export class ManagedCreatorMailRepository {
     if (roster.length > 500 || brands.truncated || addresses.length > 500) return null;
     return { ...live, roster, brands: brands.rows, internalAddresses: addresses.map(a => a.expectedEmail) };
   }
-  async finish(row: ManagedCreatorMailCapture, now: Date, patch: { reading?: ManagedCaptureReading; pending?: readonly string[]; pageToken?: string | null; listed?: number; complete?: boolean; capped?: boolean; failure?: string | null; delayMs?: number; resetCycle?: boolean; refreshComplete?: boolean }): Promise<boolean> {
+  async finish(row: ClaimedCreatorMailCapture, now: Date, patch: { reading?: ManagedCaptureReading; pending?: readonly string[]; pageToken?: string | null; listed?: number; complete?: boolean; capped?: boolean; failure?: string | null; delayMs?: number; resetCycle?: boolean; refreshComplete?: boolean }): Promise<boolean> {
     return this.prisma.$transaction(async tx => {
       const live = await tx.managedCreatorMailCapture.findFirst({ where: { id: row.id, organizationId: row.organizationId, ownerUserId: row.ownerUserId, generation: row.generation, leaseToken: row.leaseToken, leaseUntil: { gt: now }, enabled: true } });
       if (!live) return false;
@@ -174,7 +183,19 @@ export class ManagedCreatorMailRepository {
       const coolingIds = new Set(cooling.map(r => r.threadId));
       const room = 2000 - cooling.length;
       readings = [...cooling, ...(room ? readings.filter(r => !coolingIds.has(r.threadId)).slice(-room) : [])];
-      await tx.managedCreatorMailCapture.update({ where: { id: live.id }, data: { leaseToken: null, leaseUntil: null, nextCheckAt: new Date(now.getTime() + (patch.delayMs ?? 0)), lastCheckedAt: now, lastFailureClass: patch.failure ?? null,
+      let delayMs = patch.delayMs ?? 0;
+      // Once an uncapped historical pass is complete, do not replay its entire mailbox every five minutes.
+      // Incremental refreshes preserve this same historical cadence. Unfinished pages, model failures,
+      // validation cooldowns and active backfills keep their existing retry behavior.
+      const historyDone = !row.refreshActive && !patch.resetCycle && (patch.complete === true || live.searchComplete && patch.pending !== undefined)
+        && !(patch.capped ?? live.capped) && (patch.pending ?? live.pendingThreadIds).length === 0;
+      const refreshDone = row.refreshActive && patch.refreshComplete && live.searchComplete && !live.capped && live.pendingThreadIds.length === 0;
+      if ((historyDone || refreshDone) && !patch.failure && !readings.some(r => r.state === 'MODEL_UNAVAILABLE')) {
+        // Anchor to the historical cycle start, not the last incremental check: frequent new-mail
+        // refreshes must never starve the periodic full scan.
+        delayMs = Math.max(delayMs, 300_000, live.cycleStartedAt.getTime() + MANAGED_HISTORY_RESCAN_MS - now.getTime());
+      }
+      await tx.managedCreatorMailCapture.update({ where: { id: live.id }, data: { leaseToken: null, leaseUntil: null, nextCheckAt: new Date(now.getTime() + delayMs), lastCheckedAt: now, lastFailureClass: patch.failure ?? null,
         readings: JSON.parse(JSON.stringify(readings)) as Prisma.InputJsonValue,
         ...(!row.refreshActive && patch.pending ? { pendingThreadIds: [...patch.pending].slice(0, 100) } : {}), ...(!row.refreshActive && patch.pageToken !== undefined ? { nextPageToken: patch.pageToken } : {}), ...(!row.refreshActive && patch.listed !== undefined ? { listedCount: patch.listed } : {}), ...(!row.refreshActive && patch.complete !== undefined ? { searchComplete: patch.complete } : {}), ...(!row.refreshActive && patch.capped !== undefined ? { capped: patch.capped } : {}),
         ...(!row.refreshActive && patch.resetCycle ? { cycleStartedAt: now, listedCount: 0, searchComplete: false, nextPageToken: live.capped ? live.nextPageToken : null, capped: false, pendingThreadIds: [] } : {}),
@@ -198,6 +219,24 @@ export class ManagedCreatorMailRepository {
     }
     return queued;
   }
+  /** Once per hour, queue a recent-mail check only for completed historical sources that are sleeping.
+   * Manual refresh and the existing 7am refresh keep their normal paths. Never reset a backfill cursor.
+   */
+  async periodicRefresh(now: Date): Promise<void> {
+    const cutoff = new Date(now.getTime() - MANAGED_INCREMENTAL_REFRESH_MS);
+    const where: Prisma.ManagedCreatorMailCaptureWhereInput = { enabled: true, searchComplete: true, capped: false, refreshActive: false,
+      lastFailureClass: null, nextCheckAt: { gt: now }, AND: [
+        { OR: [{ leaseUntil: null }, { leaseUntil: { lt: now } }] },
+        { OR: [{ lastRefreshAt: { lte: cutoff } }, { lastRefreshAt: null, lastCheckedAt: { lte: cutoff } }] },
+      ] };
+    const rows = await this.prisma.managedCreatorMailCapture.findMany({ where, take: 100,
+      select: { id: true, generation: true, organizationId: true, ownerUserId: true, recipientUserId: true, creatorProfileId: true, mailboxId: true, mailboxRevision: true, scopeHash: true, enabled: true, pendingThreadIds: true, updatedAt: true } });
+    for (const row of rows) {
+      if (row.pendingThreadIds.length || !await this.allowed(this.prisma, row)) continue;
+      await this.prisma.managedCreatorMailCapture.updateMany({ where: { ...where, id: row.id, generation: row.generation, updatedAt: row.updatedAt },
+        data: { refreshActive: true, refreshSearchComplete: false, refreshStartedAt: now, refreshPendingThreadIds: [], refreshNextPageToken: null, nextCheckAt: now } });
+    }
+  }
   async morningRefresh(now: Date): Promise<void> {
     const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' }).formatToParts(now);
     const part = (type: string) => parts.find(p => p.type === type)?.value ?? '';
@@ -209,9 +248,13 @@ export class ManagedCreatorMailRepository {
       await this.prisma.managedCreatorMailCapture.updateMany({ where: { id: row.id, generation: row.generation, enabled: true, morningKey: row.morningKey }, data: { morningKey, ...(!row.refreshActive ? { refreshActive: true, refreshSearchComplete: false, refreshStartedAt: now, refreshPendingThreadIds: [], refreshNextPageToken: null, ...(!row.lastFailureClass ? { nextCheckAt: now } : {}) } : {}) } });
     }
   }
-  async priorReading(row: ManagedCreatorMailCapture, threadId: string): Promise<ManagedCaptureReading | undefined> {
-    const evidence = await this.prisma.creatorMailEvidence.findFirst({ where: { captureId: row.id, generation: row.generation, threadId } });
-    return captureReadings(evidence ? [evidence.reading] : row.readings).find(r => r.threadId === threadId);
+  async legacyReadings(row: ClaimedCreatorMailCapture): Promise<ManagedCaptureReading[]> {
+    const live = await this.prisma.managedCreatorMailCapture.findFirst({ where: { id: row.id, organizationId: row.organizationId, generation: row.generation, leaseToken: row.leaseToken, enabled: true }, select: { readings: true } });
+    return captureReadings(live?.readings);
+  }
+  async priorReading(row: ClaimedCreatorMailCapture, threadId: string): Promise<ManagedCaptureReading | undefined> {
+    const evidence = await this.prisma.creatorMailEvidence.findFirst({ where: { captureId: row.id, generation: row.generation, threadId }, select: { reading: true } });
+    return (evidence ? captureReadings([evidence.reading]) : await this.legacyReadings(row)).find(r => r.threadId === threadId);
   }
   async durableReadings(row: Pick<ManagedCreatorMailCapture, 'id' | 'generation' | 'readings'>): Promise<ManagedCaptureReading[]> {
     const evidence = await absentUntilMigrated(this.prisma.creatorMailEvidence.findMany({ where: { captureId: row.id, generation: row.generation }, orderBy: { id: 'asc' }, select: { reading: true } }));
@@ -269,7 +312,7 @@ export class ManagedCreatorMailRepository {
         const brandId = brand?.id ?? `candidate:${mailEvidenceHash(normalizedCandidate)}`;
         const brandName = brand?.displayName ?? r.candidateBrandName!;
         const valid = accepted(r), checked = new Date(r.checkedAt), evidenceAt = new Date(r.evidenceAt);
-        const item = { id: mailEvidenceHash(`${row.creatorProfileId}:${r.evidenceKey}:${brandId}`), brand: brandName, brandId, stage: valid ? publishedCreatorBrandStage(r.update!) : null, dealQualification: r.update?.dealQualification, summary: valid ? r.update!.summary : null, nextStep: valid ? r.update!.nextStep : null, generatedAt: valid && r.generatedAt ? new Date(r.generatedAt) : null, checkedAt: checked, evidenceAt, current: valid && checked <= now && now.getTime() - checked.getTime() < 600_000, messageCount: r.messageCount };
+        const item = { id: mailEvidenceHash(`${row.creatorProfileId}:${r.evidenceKey}:${brandId}`), brand: brandName, brandId, stage: valid ? publishedCreatorBrandStage(r.update!) : null, dealQualification: r.update?.dealQualification, summary: valid ? r.update!.summary : null, nextStep: valid ? r.update!.nextStep : null, generatedAt: valid && r.generatedAt ? new Date(r.generatedAt) : null, checkedAt: checked, evidenceAt, current: valid && checked <= now && now.getTime() - checked.getTime() < MANAGED_HISTORY_RESCAN_MS, messageCount: r.messageCount };
         // The same Gmail message can be read from several authorized mailboxes.
         // Deduplicate by stable source message evidence, not by mailbox-specific thread ID.
         const key = `${brandId}:${r.evidenceKey}`, old = out.get(key);

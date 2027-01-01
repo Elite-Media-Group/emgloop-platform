@@ -5,7 +5,7 @@ import { validateCreatorBrandUpdate, AI_TASK_CREATOR_BRAND_UPDATE, parseCreatorB
 import { IamRepository } from '../src/repositories/iam.repository';
 import { PartyService } from '../src/services/party.service';
 import { CreatorRepository } from '../src/creator/creator.repository';
-import { ManagedCreatorMailRepository, captureReadings } from '../src/creator/managed-creator-mail.repository';
+import { ManagedCreatorMailRepository, captureReadings, MANAGED_HISTORY_RESCAN_MS } from '../src/creator/managed-creator-mail.repository';
 import { ManagedCreatorMailService } from '../src/creator/managed-creator-mail.service';
 import { creatorMailAliases, creatorMailQuery, exactMailPhrase, mailEvidenceHash, companyMailDomainMatch } from '../src/creator/creator-mail-matching';
 import { AI_ROUTING_POLICY, AI_BUDGET_POLICY } from '@emgloop/providers';
@@ -142,7 +142,7 @@ test('pre-fix capture scope cannot display cached accepted readings or read anot
   const oldScopeHash = mailEvidenceHash(JSON.stringify({ version: 1, aliases: creatorMailAliases(w.profile) }));
   await w.db.managedCreatorMailCapture.updateMany({ where: { organizationId: 'a' }, data: { scopeHash: oldScopeHash } });
   assert.deepEqual(await w.repo.updates(w.recipient, w.profile.id, T0), []);
-  w.clock(new Date(T0.getTime() + 301_000)); await w.service.pass();
+  w.clock(new Date(T0.getTime() + MANAGED_HISTORY_RESCAN_MS + 1000)); await w.service.pass();
   assert.equal(w.counts().reads, reads);
 });
 
@@ -164,9 +164,13 @@ test('two selected mailboxes feed one creator, duplicate copied messages count o
 
 test('unchanged evidence skips a second model call; later readings remain timestamped and stale readings leave current totals', async () => {
   const w = await world(); await w.start(); await w.drain();
-  w.clock(new Date(T0.getTime() + 301_000)); await w.drain();
+  const manualAt = new Date(T0.getTime() + 301_000);
+  w.clock(manualAt); await w.drain();
+  assert.equal(w.counts().searches, 2, 'completed history is not reloaded after five minutes');
+  assert.equal(await w.repo.requestRefresh(w.recipient, w.profile.id, manualAt, true), true);
+  await w.drain();
   assert.equal(w.counts().modelCalls, 2); assert.equal(w.counts().searches, 4); assert.equal(w.counts().reads, 4);
-  assert.equal((await w.repo.updates(w.recipient, w.profile.id, new Date(T0.getTime() + 1000_000)))[0]?.current, false);
+  assert.equal((await w.repo.updates(w.recipient, w.profile.id, new Date(+manualAt + MANAGED_HISTORY_RESCAN_MS + 1000)))[0]?.current, false);
 });
 
 test('mixed creators, unreadable latest mail and missing brand mappings withhold activity without inventing deals', async () => {
@@ -884,4 +888,53 @@ test('creator freshness is own-profile scoped, authorization current, and contai
  assert.equal(remaining?.paused,false); assert.equal(remaining?.historyComplete,true);
  await w.db.managedGoogleMailbox.update({where:{id:w.staff.id},data:{status:'DISCONNECTED'}});
  assert.equal(await w.repo.creatorFreshness(w.recipient,w.profile.id),null);
+});
+
+test('completed history waits six hours; hourly recent refresh wakes it without starting another full scan', async () => {
+  const w = await world(); await w.start([w.staff.id]); await w.drain();
+  let row = (await w.db.managedCreatorMailCapture.findMany())[0]!;
+  assert.equal(row.searchComplete, true);
+  assert.equal(+row.nextCheckAt, +T0 + MANAGED_HISTORY_RESCAN_MS);
+  assert.equal((await w.repo.creatorFreshness(w.recipient, w.profile.id, T0))?.historyComplete, true);
+  const before = w.counts();
+  const early = new Date(+T0 + 30 * 60_000);
+  w.clock(early); await w.repo.periodicRefresh(early); await w.drain();
+  assert.deepEqual(w.counts(), before);
+  const hour = new Date(+T0 + 60 * 60_000);
+  w.clock(hour); await w.repo.periodicRefresh(hour);
+  row = (await w.db.managedCreatorMailCapture.findMany())[0]!;
+  assert.equal(row.refreshActive, true);
+  assert.equal(+row.nextCheckAt, +hour);
+  const firstStart = row.refreshStartedAt;
+  await w.repo.periodicRefresh(hour);
+  assert.deepEqual((await w.db.managedCreatorMailCapture.findMany())[0]!.refreshStartedAt, firstStart);
+  await w.drain();
+  const check = new Date(+hour + 301_000);
+  w.clock(check); await w.drain();
+  row = (await w.db.managedCreatorMailCapture.findMany())[0]!;
+  assert.equal(row.refreshActive, false);
+  assert.equal(row.searchComplete, true);
+  assert.equal(+row.nextCheckAt, +T0 + MANAGED_HISTORY_RESCAN_MS);
+  assert.equal(w.counts().searches, before.searches + 1);
+  assert.equal(w.counts().modelCalls, before.modelCalls);
+  assert.equal((await w.repo.updates(w.recipient, w.profile.id, check))[0]?.current, true);
+  const nextHistory = new Date(+T0 + MANAGED_HISTORY_RESCAN_MS);
+  w.clock(nextHistory); await w.service.pass();
+  row = (await w.db.managedCreatorMailCapture.findMany())[0]!;
+  assert.equal(row.searchComplete, false, 'full history resumes on its original cadence');
+  assert.equal(row.refreshActive, false);
+});
+
+test('claimed thread metadata does not include the legacy history; durable evidence supplies the prior reading', async () => {
+  const w = await world(); await w.start([w.staff.id]); await w.drain();
+  const row = (await w.db.managedCreatorMailCapture.findMany())[0]!;
+  const at = new Date(+T0 + MANAGED_HISTORY_RESCAN_MS);
+  const claimed = await w.repo.claim(w.owner, row.id, at);
+  assert.ok(claimed);
+  assert.equal('readings' in claimed!, false);
+  const durable = (await w.repo.durableReadings(row))[0]!;
+  const legacy = w.repo.legacyReadings;
+  w.repo.legacyReadings = async () => { throw Error('durable prior must not load legacy cache'); };
+  try { assert.deepEqual(await w.repo.priorReading(claimed!, durable.threadId), durable); }
+  finally { w.repo.legacyReadings = legacy; }
 });
