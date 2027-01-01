@@ -749,7 +749,7 @@ describe('Fast authenticated loading', () => {
   it('keeps the personal and permitted organization reads concurrent, after executive role authority', () => {
     const admin = code(read('app/app/_home/admin-home.tsx'));
     assert.ok(admin.indexOf("await requireWorkspace('ADMIN')") < admin.indexOf('const [homeResult, front, activity, personal]'));
-    assert.match(admin, /Promise\.all\(\[\s*settle\(\(\) => loadHome\('assigned'\)\),\s*loadFrontDoor\([\s\S]*?loadOrganizationActivity\(session\),\s*readPersonal\(\),/);
+    assert.match(admin, /Promise\.all\(\[\s*timed\('home-executive-work',\s*\(\) => settle\(\(\) => loadHome\('assigned'\)\)\),\s*timed\('home-executive-front-door',\s*\(\) => loadFrontDoor\(\{[^}]*\}\)\),\s*timed\('home-executive-activity',\s*\(\) => loadOrganizationActivity\(session\)\),\s*readPersonal\(\),/);
     assert.match(read('workspaces/ShellNav.tsx'), /prefetch=\{false\}/);
   });
 });

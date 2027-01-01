@@ -121,7 +121,7 @@ export class DomainFactsRepository {
 
   /** Organizations with active work, and the people with open assigned stages -- ids only, for a pass. */
   async organizationsWithActiveWork(take = 200): Promise<string[]> {
-    const rows = await this.prisma.workInstance.findMany({ where: { status: 'active' }, select: { organizationId: true }, distinct: ['organizationId'], orderBy: { organizationId: 'asc' }, take });
+    const rows = await this.prisma.workInstance.groupBy({ where: { status: 'active' }, by: ['organizationId'], orderBy: { organizationId: 'asc' }, take });
     return rows.map((r) => r.organizationId);
   }
 
@@ -135,25 +135,25 @@ export class DomainFactsRepository {
     return rows.map((r) => ({ organizationId: r.workInstance.organizationId, userId: r.ownerUserId! }));
   }
 
-  /** Organizations with records in a domain's own table -- ids only, for a pass. */
+  /** Database-side grouping keeps organization discovery to one row per tenant, not every source record. */
   async organizationsWithCustomers(take = 200): Promise<string[]> {
-    const rows = await this.prisma.customer.findMany({ select: { organizationId: true }, distinct: ['organizationId'], orderBy: { organizationId: 'asc' }, take });
+    const rows = await this.prisma.customer.groupBy({ by: ['organizationId'], orderBy: { organizationId: 'asc' }, take });
     return rows.map((r) => r.organizationId);
   }
 
   async organizationsWithParties(take = 200): Promise<string[]> {
-    const rows = await this.prisma.cognitiveIdentity.findMany({ where: { establishedAt: { not: null } }, select: { organizationId: true }, distinct: ['organizationId'], orderBy: { organizationId: 'asc' }, take });
+    const rows = await this.prisma.cognitiveIdentity.groupBy({ where: { establishedAt: { not: null } }, by: ['organizationId'], orderBy: { organizationId: 'asc' }, take });
     return rows.map((r) => r.organizationId);
   }
 
   async organizationsWithWebsiteEvents(since: Date, take = 200): Promise<string[]> {
     // Every admitted website event is an integration event; page views and sessions never become Interactions.
-    const rows = await this.prisma.integrationEvent.findMany({ where: { provider: 'website', occurredAt: { gte: since } }, select: { organizationId: true }, distinct: ['organizationId'], orderBy: { organizationId: 'asc' }, take });
+    const rows = await this.prisma.integrationEvent.groupBy({ where: { provider: 'website', occurredAt: { gte: since } }, by: ['organizationId'], orderBy: { organizationId: 'asc' }, take });
     return rows.map((r) => r.organizationId);
   }
 
   async organizationsWithCreators(take = 200): Promise<string[]> {
-    const rows = await this.prisma.creatorProfile.findMany({ select: { organizationId: true }, distinct: ['organizationId'], orderBy: { organizationId: 'asc' }, take });
+    const rows = await this.prisma.creatorProfile.groupBy({ by: ['organizationId'], orderBy: { organizationId: 'asc' }, take });
     return rows.map((r) => r.organizationId);
   }
 

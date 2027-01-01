@@ -472,10 +472,9 @@ export class MarketplaceCallRepository {
    * instead of accepting a tenant from its caller.
    */
   async organizationIdsWithCallsSince(since: Date, take = 50): Promise<string[]> {
-    const rows = await this.prisma.marketplaceCall.findMany({
+    const rows = await this.prisma.marketplaceCall.groupBy({
       where: { sourceOccurredAt: { gte: since } },
-      select: { organizationId: true },
-      distinct: ['organizationId'],
+      by: ['organizationId'],
       orderBy: { organizationId: 'asc' },
       take: Math.min(200, Math.max(1, take)),
     });

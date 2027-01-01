@@ -132,7 +132,7 @@ export class ManagedCreatorMailRepository {
     return done.count ? this.prisma.managedCreatorMailCapture.findFirst({ where: { id, organizationId: principal.organizationId, ownerUserId: principal.userId, leaseToken: token } }) : null;
   }
   async scope(row: ManagedCreatorMailCapture) {
-    const current = await this.prisma.managedCreatorMailCapture.findFirst({ where: { id: row.id, organizationId: row.organizationId, generation: row.generation, leaseToken: row.leaseToken, enabled: true } });
+    const current = await this.prisma.managedCreatorMailCapture.findFirst({ where: { id: row.id, organizationId: row.organizationId, generation: row.generation, leaseToken: row.leaseToken, enabled: true }, select: { organizationId: true, ownerUserId: true, recipientUserId: true, creatorProfileId: true, mailboxId: true, mailboxRevision: true, scopeHash: true, enabled: true } });
     if (!current) return null;
     const live = await this.allowed(this.prisma, current);
     if (!live) return null;
@@ -148,7 +148,7 @@ export class ManagedCreatorMailRepository {
     return this.prisma.$transaction(async tx => {
       const live = await tx.managedCreatorMailCapture.findFirst({ where: { id: row.id, organizationId: row.organizationId, ownerUserId: row.ownerUserId, generation: row.generation, leaseToken: row.leaseToken, leaseUntil: { gt: now }, enabled: true } });
       if (!live) return false;
-      if (!(await this.allowed(tx, live))) { await tx.managedCreatorMailCapture.update({ where: { id: live.id }, data: { enabled: false, readings: [], pendingThreadIds: [], refreshActive: false, refreshPendingThreadIds: [], refreshNextPageToken: null, leaseToken: null, leaseUntil: null, generation: randomUUID(), lastFailureClass: 'SCOPE_ENDED' } }); return false; }
+      if (!(await this.allowed(tx, live))) { await tx.managedCreatorMailCapture.update({ where: { id: live.id }, data: { enabled: false, readings: [], pendingThreadIds: [], refreshActive: false, refreshPendingThreadIds: [], refreshNextPageToken: null, leaseToken: null, leaseUntil: null, generation: randomUUID(), lastFailureClass: 'SCOPE_ENDED' }, select: { id: true } }); return false; }
       let readings = captureReadings(live.readings);
       if (patch.reading) {
         let reading = patch.reading;
@@ -179,7 +179,7 @@ export class ManagedCreatorMailRepository {
         ...(!row.refreshActive && patch.pending ? { pendingThreadIds: [...patch.pending].slice(0, 100) } : {}), ...(!row.refreshActive && patch.pageToken !== undefined ? { nextPageToken: patch.pageToken } : {}), ...(!row.refreshActive && patch.listed !== undefined ? { listedCount: patch.listed } : {}), ...(!row.refreshActive && patch.complete !== undefined ? { searchComplete: patch.complete } : {}), ...(!row.refreshActive && patch.capped !== undefined ? { capped: patch.capped } : {}),
         ...(!row.refreshActive && patch.resetCycle ? { cycleStartedAt: now, listedCount: 0, searchComplete: false, nextPageToken: live.capped ? live.nextPageToken : null, capped: false, pendingThreadIds: [] } : {}),
         ...(row.refreshActive ? { ...(patch.complete !== undefined ? { refreshSearchComplete: patch.complete } : {}), ...(patch.pending ? { refreshPendingThreadIds: [...patch.pending] } : {}), ...(patch.pageToken !== undefined ? { refreshNextPageToken: patch.pageToken } : {}), ...(patch.refreshComplete ? { refreshActive: false, refreshPendingThreadIds: [], refreshNextPageToken: null, lastRefreshAt: live.refreshStartedAt ?? now } : {}) } : {}),
-      } }); return true;
+      }, select: { id: true } }); return true;
     }, { isolationLevel: 'Serializable' });
   }
   async requestRefresh(principal: WorkPrincipal, profileId: string, now: Date, creator = false): Promise<boolean> {
@@ -214,7 +214,7 @@ export class ManagedCreatorMailRepository {
     return captureReadings(evidence ? [evidence.reading] : row.readings).find(r => r.threadId === threadId);
   }
   async durableReadings(row: Pick<ManagedCreatorMailCapture, 'id' | 'generation' | 'readings'>): Promise<ManagedCaptureReading[]> {
-    const evidence = await absentUntilMigrated(this.prisma.creatorMailEvidence.findMany({ where: { captureId: row.id, generation: row.generation }, orderBy: { id: 'asc' } }));
+    const evidence = await absentUntilMigrated(this.prisma.creatorMailEvidence.findMany({ where: { captureId: row.id, generation: row.generation }, orderBy: { id: 'asc' }, select: { reading: true } }));
     const all = new Map(captureReadings(row.readings).map(r => [r.threadId, r]));
     for (const item of evidence ?? []) { const reading = captureReadings([item.reading])[0]; if (reading) all.set(reading.threadId, reading); }
     return [...all.values()];
