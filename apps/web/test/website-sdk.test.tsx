@@ -517,7 +517,7 @@ describe('preview isolation and refusal backoff', () => {
       'feature--petsinmycitycom.netlify.app', '6b31d2d5d7b0bd61d84c164c--profound-rolypoly-4a1e2e.netlify.app']) {
       const b = browser();
       const p = b.load('/', { host });
-      p.api.track('custom'); p.api.chatStart(); p.api.search('12345');
+      p.api['track']!('custom'); p.api['chatStart']!(); p.api['search']!('12345');
       p.heartbeat(); p.flush(); p.hide(); p.leave();
       assert.equal(b.requests.length, 0);
       assert.equal(b.ls.getItem('emg_visitor_id'), null);
@@ -545,7 +545,7 @@ describe('preview isolation and refusal backoff', () => {
       assert.ok(pending.length > 0);
       const before = b.requests.length;
       b.advance(60_000);
-      p.heartbeat(); p.flush(); p.hide(); p.leave(); p.api.flush();
+      p.heartbeat(); p.flush(); p.hide(); p.leave(); p.api['flush']!();
       const next = b.load('/second');
       next.flush(); next.hide(); next.leave();
       assert.equal(b.requests.length, before);
@@ -565,7 +565,7 @@ describe('preview isolation and refusal backoff', () => {
     const p = b.load('/');
     p.flush();
     await b.releaseRequests();
-    p.flush(); p.api.flush();
+    p.flush(); p.api['flush']!();
     assert.equal(b.requests.length, 1);
     b.advance(2_000);
     b.respondWith(200);
