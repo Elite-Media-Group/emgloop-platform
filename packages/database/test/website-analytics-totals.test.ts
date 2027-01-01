@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { websiteEventsReader } from '../src/services/intelligence-fabric/domains/records';
 import { WebsiteAnalyticsRepository } from '../src/repositories/website-analytics.repository';
 
 test('summary totals are exact, scoped, and do not scan event payloads or signal rankings', async () => {
@@ -39,4 +40,24 @@ test('summary totals are exact, scoped, and do not scan event payloads or signal
   const full = await repo.getWebsiteAnalytics(org, start, end);
   assert.deepEqual(full.totals, totals);
   assert.ok(fullReads > 0);
+});
+
+test('background website evidence requests only exact totals, preserving the window and empty-evidence semantics', async () => {
+  const since = new Date('2026-12-01T00:00:00Z');
+  const until = new Date('2026-12-08T00:00:00Z');
+  let empty = false;
+  let reads = 0;
+  const reader = websiteEventsReader({
+    async getWebsiteAnalyticsTotals(org, from, to) {
+      assert.equal(org, 'org_test');
+      assert.equal(from, since);
+      assert.equal(to, until);
+      reads++;
+      return { events: empty ? 0 : 33, sessions: 8, pageViews: 15, formSubmits: 1, appointmentRequests: 2, ctaClicks: 3, searches: 4 };
+    },
+  });
+  assert.deepEqual(await reader.read('org_test', since, until), { sessions: 8, pageViews: 15, formSubmits: 1, appointmentRequests: 2, ctaClicks: 3 });
+  empty = true;
+  assert.equal(await reader.read('org_test', since, until), null);
+  assert.equal(reads, 2);
 });

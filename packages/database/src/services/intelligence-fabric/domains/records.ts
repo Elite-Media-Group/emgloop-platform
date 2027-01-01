@@ -411,18 +411,19 @@ export interface WebsiteEvidenceReader {
   read(organizationId: string, since: Date, until: Date): Promise<WebsiteFacts | null>;
 }
 
-export function websiteEventsReader(analytics: Pick<WebsiteAnalyticsRepository, 'getWebsiteAnalytics'>): WebsiteEvidenceReader {
+export function websiteEventsReader(analytics: Pick<WebsiteAnalyticsRepository, 'getWebsiteAnalyticsTotals'>): WebsiteEvidenceReader {
   return {
     sourceId: 'WEBSITE_EVENTS',
     async read(organizationId, since, until) {
-      const a = await analytics.getWebsiteAnalytics(organizationId, since, until);
-      if (a.totals.events === 0) return null;
+      // Intelligence uses counts only. Keep expensive event payload/ranking reads for the analytics UI.
+      const a = await analytics.getWebsiteAnalyticsTotals(organizationId, since, until);
+      if (a.events === 0) return null;
       return {
-        sessions: a.totals.sessions,
-        pageViews: a.totals.pageViews,
-        formSubmits: a.totals.formSubmits,
-        appointmentRequests: a.totals.appointmentRequests,
-        ctaClicks: a.totals.ctaClicks,
+        sessions: a.sessions,
+        pageViews: a.pageViews,
+        formSubmits: a.formSubmits,
+        appointmentRequests: a.appointmentRequests,
+        ctaClicks: a.ctaClicks,
       };
     },
   };

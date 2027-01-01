@@ -526,7 +526,14 @@ test('cross-mailbox relationship synthesis publishes one version and revocation 
   assert.deepEqual(await service.pass(), { SYNTHESIZED: 1 });
   const updates = await service.projections(w.recipient, w.profile.id);
   assert.equal(updates.length, 1); assert.equal(updates[0]?.synthesized, true);
-  assert.deepEqual(await service.pass(), {}); assert.equal(calls, 1);
+  // A completed unchanged relationship must not fetch history via an upsert on each poll.
+  const originalUpsert = w.db.creatorMailRelationship.upsert;
+  w.db.creatorMailRelationship.upsert = (async () => { throw Error('unchanged synthesis must not upsert'); }) as typeof originalUpsert;
+  try {
+    assert.deepEqual(await service.pass(), {}); assert.equal(calls, 1);
+  } finally {
+    w.db.creatorMailRelationship.upsert = originalUpsert;
+  }
   assert.deepEqual(await service.projections(w.second, w.profile.id), []);
   await w.db.managedGoogleMailbox.update({ where: { id: w.staff.id }, data: { status: 'DISCONNECTED' } });
   assert.deepEqual(await service.projections(w.recipient, w.profile.id), []);

@@ -15,6 +15,13 @@ import { creatorCaptureOutputFailure } from './creator-capture-failure';
 /** Folds bounded chronological batches of validated paraphrases through the existing AI gateway.
  * A partial fold is private. Only the exact complete authorized source version may publish.
  */
+type RelationshipEligibility = { fingerprint: string; processed: number; lastFailureClass: string | null; nextCheckAt: Date; leaseUntil: Date | null };
+function skipSynthesis(record: RelationshipEligibility, fingerprint: string, count: number, now: Date): boolean {
+  // Legacy validation failures retain the existing one-retry behavior.
+  const legacyValidation = record.lastFailureClass === 'REJECTED_OUTPUT';
+  return !!(record.leaseUntil && record.leaseUntil > now || record.fingerprint === fingerprint && (record.processed >= count || record.lastFailureClass === 'MODEL_WITHHELD' || record.nextCheckAt > now && !legacyValidation));
+}
+
 export class CreatorRelationshipService {
   constructor(private readonly db: PrismaClient, private readonly runtime: { run(p: WorkPrincipal, r: AiRunRequest): Promise<AiRunResult> }, private readonly now = () => new Date()) {}
   private repo() { return new ManagedCreatorMailRepository(this.db); }
@@ -31,7 +38,15 @@ export class CreatorRelationshipService {
       }
     }
     const profile=await this.db.creatorProfile.findFirst({where:{organizationId,id:creatorProfileId},select:{preferences:true}});
-    const named=await Promise.all(evidence.map(async e=>({e,brandId:relationshipBrandKey(e.reading),brand:e.reading.brandId?(await this.db.cognitiveIdentity.findFirst({where:{organizationId,id:e.reading.brandId},select:{displayName:true}}))?.displayName??e.reading.update?.brandName??e.reading.brandId:e.reading.candidateBrandName!})));
+    // One organization-scoped name lookup for all distinct brands, rather than one query per reading.
+    const brandIds = [...new Set(evidence.flatMap(e => e.reading.brandId ? [e.reading.brandId] : []))];
+    const brandNames = new Map<string, string>();
+    // Keep IN lists bounded even for a creator with a long mail history.
+    for (let offset = 0; offset < brandIds.length; offset += 500) {
+      const brands = await this.db.cognitiveIdentity.findMany({ where: { organizationId, id: { in: brandIds.slice(offset, offset + 500) } }, select: { id: true, displayName: true } });
+      for (const brand of brands) if (brand.displayName != null) brandNames.set(brand.id, brand.displayName);
+    }
+    const named=evidence.map(e=>({e,brandId:relationshipBrandKey(e.reading),brand:e.reading.brandId?brandNames.get(e.reading.brandId)??e.reading.update?.brandName??e.reading.brandId:e.reading.candidateBrandName!}));
     for(const row of resolveCreatorBrandRows(named.map(r=>({...r,originalBrand:r.brand})),creatorHubSettings(profile?.preferences).aliases)){const items=groups.get(row.brandId)??[];const changed=row.brand!==row.originalBrand;items.push(changed?{...row.e,scopeHash:mailEvidenceHash(`${row.e.scopeHash}:brand:${row.brand}`)}:row.e);groups.set(row.brandId,items);}
     return groups;
   }
@@ -46,6 +61,14 @@ export class CreatorRelationshipService {
       visited.add(key);
       const actor = { organizationId: target.organizationId, userId: target.ownerUserId };
       const groups = await this.evidence(target.organizationId, target.creatorProfileId);
+      if (!groups.size) continue;
+      // Unchanged, complete or deferred relationships need no write or full history read.
+      // Authorization and the evidence fingerprint still come from freshly read sources.
+      const existing = await this.db.creatorMailRelationship.findMany({
+        where: { organizationId: target.organizationId, creatorProfileId: target.creatorProfileId },
+        select: { id: true, fingerprint: true, processed: true, lastFailureClass: true, nextCheckAt: true, leaseUntil: true },
+      });
+      const eligibility = new Map(existing.map(row => [row.id, row]));
       for (const [brandId, sources] of groups) {
         const fingerprint = relationshipVersion(sources), events = relationshipEvents(sources);
         // A single validated conversation already has a safe summary. Copies of the same
@@ -53,11 +76,13 @@ export class CreatorRelationshipService {
         // Continue scanning so singleton brands cannot starve real cross-thread work.
         if (events.length < 2) continue;
         const id = mailEvidenceHash(`${key}:${brandId}`);
+        const prior = eligibility.get(id);
+        if (prior && skipSynthesis(prior, fingerprint, events.length, now)) continue;
+        // Re-read/create an eligible record and keep the original guarded lease claim.
         const record = await this.db.creatorMailRelationship.upsert({ where: { id }, create: { id, organizationId: target.organizationId, creatorProfileId: target.creatorProfileId, brandId, fingerprint }, update: {} });
         // One retry of legacy v2 validation failures under the corrected v3 input semantics.
         // The unchanged gateway still enforces its circuit, quotas and cost limits.
-        const legacyValidation = record.lastFailureClass === 'REJECTED_OUTPUT';
-        if (record.leaseUntil && record.leaseUntil > now || record.fingerprint === fingerprint && (record.processed >= events.length || record.lastFailureClass === 'MODEL_WITHHELD' || record.nextCheckAt > now && !legacyValidation)) continue;
+        if (skipSynthesis(record, fingerprint, events.length, now)) continue;
         const token = randomUUID();
         const claimed = await this.db.creatorMailRelationship.updateMany({ where: { id, updatedAt: record.updatedAt, OR: [{ leaseUntil: null }, { leaseUntil: { lt: now } }] }, data: { leaseToken: token, leaseUntil: new Date(now.getTime() + 120_000) } });
         if (!claimed.count) continue;

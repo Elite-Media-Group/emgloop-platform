@@ -214,7 +214,7 @@ export class ManagedCreatorMailRepository {
     return captureReadings(evidence ? [evidence.reading] : row.readings).find(r => r.threadId === threadId);
   }
   async durableReadings(row: Pick<ManagedCreatorMailCapture, 'id' | 'generation' | 'readings'>): Promise<ManagedCaptureReading[]> {
-    const evidence = await absentUntilMigrated(this.prisma.creatorMailEvidence.findMany({ where: { captureId: row.id, generation: row.generation }, orderBy: { id: 'asc' } }));
+    const evidence = await absentUntilMigrated(this.prisma.creatorMailEvidence.findMany({ where: { captureId: row.id, generation: row.generation }, orderBy: { id: 'asc' }, select: { reading: true } }));
     const all = new Map(captureReadings(row.readings).map(r => [r.threadId, r]));
     for (const item of evidence ?? []) { const reading = captureReadings([item.reading])[0]; if (reading) all.set(reading.threadId, reading); }
     return [...all.values()];
