@@ -42,9 +42,17 @@ export async function confirmBookingRequest(
   const slot = { start: request.startAt.valueOf(), end: request.endAt.valueOf() };
 
   let stage = 'calendar-read';
-  const pending = () => {
+  const pending = async () => {
     console.warn('booking-confirmation-pending', { bookingId: request.id, stage });
-    return 'pending' as const;
+    // Only acknowledge an accepted booking when the durable reservation exists.
+    // The recovery worker can retry that deterministic Calendar event, but
+    // cannot recover an unreserved request (for example a failed free/busy read).
+    const saved = await prisma.booking.findFirst({
+      where: { ...where, status: { in: ['REQUESTED', 'CONFIRMED'] }, calendarProvider: 'GOOGLE_BOOKING', calendarEventId: eventId },
+      select: { status: true },
+    });
+    if (saved?.status === 'CONFIRMED') return 'confirmed' as const;
+    return saved ? 'pending' as const : 'connect' as const;
   };
   try {
     let event = await findGoogleMeetEvent(token, eventId);
