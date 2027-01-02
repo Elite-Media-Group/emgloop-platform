@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 import { parseBookingAttendees } from '../src/booking/attendees';
 import { bookingBookerName } from '../src/booking/booker-name';
 import { createGoogleMeetEvent, inviteGoogleMeetAttendees } from '../src/booking/google-calendar';
@@ -63,4 +64,19 @@ test('scheduled Notetaker is disclosed in the calendar invitation without losing
     ...meeting, description, attendees: [{ email: attendees[0] }],
   }, attendees, true), true);
   assert.equal(fetch.mock.callCount(), 1);
+});
+
+test('the public booking form acknowledges accepted bookings rather than displaying a retry error', () => {
+  const guest = readFileSync(new URL('../src/app/book/_components/GuestTimeSlots.tsx', import.meta.url), 'utf8');
+  const acknowledged = guest.indexOf("if (requestState === 'confirmed' || requestState === 'pending')");
+  assert.ok(acknowledged >= 0 && acknowledged < guest.indexOf('<form '), 'accepted requests exit before rendering the submission form');
+  assert.match(guest, /role="status"[^>]*>[\s\S]*?<h3>Thanks for booking!<\/h3>/);
+  assert.doesNotMatch(guest, /still confirming your booking|Loop will retry automatically/);
+  assert.match(guest, /unavailable: 'That time is no longer available/);
+  assert.match(guest, /calendarUnavailable:/);
+});
+
+test('a pending booking is acknowledged only when its durable Calendar reservation can be recovered', () => {
+  const confirm = readFileSync(new URL('../src/booking/confirm-request.ts', import.meta.url), 'utf8');
+  assert.match(confirm, /const pending = async \(\) => \{[\s\S]*?prisma\.booking\.findFirst\(\{[\s\S]*?\.\.\.where, status: \{ in: \['REQUESTED', 'CONFIRMED'\] \}, calendarProvider: 'GOOGLE_BOOKING', calendarEventId: eventId[\s\S]*?if \(saved\?\.status === 'CONFIRMED'\) return 'confirmed' as const;[\s\S]*?return saved \? 'pending' as const : 'connect' as const;/);
 });
