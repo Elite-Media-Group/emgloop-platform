@@ -20,7 +20,6 @@ function RequestButton() {
 const requestErrors = {
   invalid: 'Check your introduction, name and the attendee email addresses, then try again.',
   unavailable: 'That time is no longer available. Choose another date or time.',
-  pending: 'We’re still confirming your booking. Loop will retry automatically and send your calendar invitation once confirmed.',
   calendarUnavailable: 'The host’s calendar is temporarily unavailable. Please try again later.',
   failed: 'We couldn’t complete your booking. Please try again.',
 };
@@ -37,6 +36,16 @@ export function GuestTimeSlots({
   const [zone, setZone] = useState(timeZone);
   const [requestState, submitRequest] = useFormState(requestBooking, 'idle');
   const [selection, select] = useState<{ date: string; start: number } | null>(null);
+  // An accepted, durably reserved request is finished from the guest's perspective.
+  // Calendar invitation recovery runs in the background.
+  if (requestState === 'confirmed' || requestState === 'pending') {
+    return (
+      <div className={styles.confirmation} role="status" tabIndex={-1} ref={(node) => node?.focus()}>
+        <h3>Thanks for booking!</h3>
+        <p>Look out for your calendar invitation and Google Meet link by email.</p>
+      </div>
+    );
+  }
   const selected = selection && selection.date === date && slots.includes(selection.start) ? selection.start : null;
   const zones = [...new Set([
     timeZone, 'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles',
@@ -61,7 +70,7 @@ export function GuestTimeSlots({
           {slots.length ? (
             <div className={styles.slotGrid} aria-label="Available times">
               {slots.map((start) => enabled ? (
-                <button type="button" key={start} aria-pressed={selected === start} onClick={() => select({ date, start })} disabled={requestState === 'confirmed'}>
+                <button type="button" key={start} aria-pressed={selected === start} onClick={() => select({ date, start })}>
                   {slotTime.format(start)}
                 </button>
               ) : <span key={start}>{slotTime.format(start)}</span>)}
@@ -69,16 +78,10 @@ export function GuestTimeSlots({
           ) : <p>No times remain for this date.</p>}
         </div>
       )}
-      {requestState === 'confirmed' && (
-        <div className={styles.confirmation} role="status" tabIndex={-1} ref={(node) => node?.focus()}>
-          <h3>Booking confirmed</h3>
-          <p>Check your email for the Google Calendar invitation and Meet link.</p>
-        </div>
-      )}
       {requestState === 'unavailable' && selected === null && (
         <p className={styles.error} role="alert">{requestErrors.unavailable}</p>
       )}
-      {enabled && selected !== null && requestState !== 'confirmed' && (
+      {enabled && selected !== null && (
         <form className={`${publicStyles.form} ${styles.requestForm}`} action={submitRequest}>
           <h3>Book this meeting</h3>
           <p><strong>{fullTime.format(selected)}</strong> · {zone.replaceAll('_', ' ')}</p>
